@@ -58,6 +58,7 @@ function secondLine(a) {
 }
 
 function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } = {}) {
+	// A lead always shows in their group, so there is nothing to pin or mute. One muted earlier can still be unmuted.
 	const pinTitle = a.pinned ? "Unpin" : inGroup ? "Keep visible when the team is folded" : "Pin to top";
 	const line = secondLine(a);
 	const dot = a.waitingForInput ? "waiting" : a.state;
@@ -80,7 +81,7 @@ function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } =
 	const cls = ["agent", a.key === store.selected ? "sel" : "", a.flags > 0 ? "flagged" : a.highlights > 0 ? "starred" : "", a.pinned && !lead ? "pinned" : "", a.muted ? "muted" : ""].join(" ");
 	const leadAttrs = leadGroup ? ` data-group-lead="${esc(leadGroup)}" role="button" tabindex="0" aria-label="Open ${displayName}, team lead"${a.key === store.selected ? ' aria-current="true"' : ""}` : "";
 	return `<div class="${cls}" data-key="${esc(a.key)}"${leadAttrs}>
-		<span class="ctl">${lead ? "" : `<span class="pin" title="${pinTitle}">📌</span>`}<span class="mute" title="${a.muted ? "Unmute" : "Mute unread dots"}">🔕</span></span><div class="dot ${esc(dot)}" title="${a.waitingForInput ? "Waiting for input" : esc(a.state)}"></div>
+		<span class="ctl">${lead ? "" : `<span class="pin" title="${pinTitle}">📌</span>`}${lead && !a.muted ? "" : `<span class="mute" title="${a.muted ? "Unmute" : "Mute unread dots"}">🔕</span>`}</span><div class="dot ${esc(dot)}" title="${a.waitingForInput ? "Waiting for input" : esc(a.state)}"></div>
 		<div class="agent-copy">${chips ? `<div class="chips">${chips}</div>` : ""}
 		<div class="agent-lines"><div class="alias${unread ? " unread" : ""}" title="${displayName}">${displayName}${unread ? '<span class="udot"></span>' : ""}</div>
 		<div class="orig" title="${name}">${name}${model ? ` <span class="model" title="${esc(a.model)}">· ${esc(model)}</span>` : ""}</div><div class="line2 ${line.cls ?? ""}">${esc(line.text)}</div></div></div></div>`;

@@ -29,7 +29,8 @@ running yet. What you can see or do depends on [your account’s access](configu
   [a team layout](configuration.md#optional-group-agents-in-the-sidebar), team
   agents can appear in collapsible groups. Pinning an agent in a group keeps
   them there, right under the lead, and visible when the group is folded. The
-  lead always shows, so leads have no pin button. A group header counts
+  lead always shows, so their card has no pin or mute button. You can still mute
+  a lead from the chat header. A group header counts
   open reviews (⚑) and highlights (★) for you from the members that fold away, not
   unread conversations. When there are any, the header gets an orange tint for
   a review or a yellow one for a highlight only, with a thin line under it, and

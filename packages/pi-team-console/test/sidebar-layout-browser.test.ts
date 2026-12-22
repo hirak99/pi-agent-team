@@ -56,7 +56,7 @@ test("projected rows are unique and the separate lead card does not contribute t
 	assert.equal(selectedGroup, grove.id);
 });
 
-test("a pinned lead stays in their group, and leads are reported so that they get no pin button", () => {
+test("a pinned lead stays in their group, and leads are reported so that they get no pin or mute button", () => {
 	const pinnedLead = { ...lead, pinned: true };
 	const rows = [member, pinnedLead];
 	const { groups, leads, pinned, selectedGroup } = sidebarSections(rows, [grove], rows, lead.key);

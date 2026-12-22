@@ -8,7 +8,7 @@ export function sidebarSections(list, layout, agents, selected) {
 		muted: list.filter((a) => !a.ephemeral && a.muted),
 		other: list.filter((a) => a.ephemeral && !a.pinned),
 		rest: list.filter((a) => canGroup(a) && !a.pinned),
-		// Leads always show in their group, so pinning them would do nothing.
+		// Leads always show in their group, so they get no pin or mute button.
 		leads: new Set(),
 		groups: undefined,
 		selectedGroup: undefined,
