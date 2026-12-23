@@ -1,4 +1,4 @@
-// Sends pi-permission-system's questions through pi-ask, so they can be answered in the Team Console.
+// Sends pi-permission-system's questions through ask.ts, so they can be answered in the Team Console.
 // Everything specific to that package is in this file. It has no effect until the package's config names
 // the link: "authorizerChain": ["ask-person"].
 
@@ -126,8 +126,31 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 	function register(): void {
 		// Repeats, and may reach a subagent's session too: only ever register in our own.
 		if (dispose || !sessionId) return;
-		const services = Reflect.get(globalThis, SERVICES_KEY) as Map<string, Service> | undefined;
-		dispose = services?.get(sessionId)?.registerAuthorizer(LINK_NAME, authorize);
+		const service = (Reflect.get(globalThis, SERVICES_KEY) as Map<string, Service> | undefined)?.get(sessionId);
+		if (!service || !ctx) return;
+		dispose = service.registerAuthorizer(LINK_NAME, authorize);
+		// Permission questions are the only ones that use the timeout, so it and its command exist only where the
+		// permission package does. Remove this condition once we have an ask system of our own that uses it.
+		releaseTimeout = useTimeout(
+			timeoutControl({
+				path: configPath(),
+				choice: savedTimeout(ctx.sessionManager.getEntries()),
+				save: (choice) => pi.appendEntry(TIMEOUT_ENTRY, { timeout: choice === undefined ? "default" : choice }),
+				warn: (problem) => ctx?.hasUI && ctx.ui.notify(problem, "warning"),
+			}),
+		);
+		addCommand();
+	}
+
+	function addCommand(): void {
+		pi.registerCommand("ask-timeout", {
+			description: "How long permission questions wait before they are denied: 30m, off (wait forever), default, or global 30m; no argument shows it",
+			getArgumentCompletions: (prefix) => ["15m", "30m", "1h", "off", "default", "global"].filter((value) => value.startsWith(prefix.trim().toLowerCase())).map((value) => ({ value, label: value })),
+			handler: async (args, context) => {
+				const result = askSlot().timeout?.apply(args) ?? { ok: false, message: "Not ready yet. Try again in a moment." };
+				context.ui.notify(result.message, result.ok ? "info" : "warning");
+			},
+		});
 	}
 
 	pi.on("session_start", (_event, context) => {
@@ -135,28 +158,11 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		sessionId = context.sessionManager.getSessionId();
 		ended = new AbortController();
 		if (context.hasUI) releaseTerminal = useTerminal(context.ui);
-		releaseTimeout = useTimeout(
-			timeoutControl({
-				path: configPath(),
-				choice: savedTimeout(context.sessionManager.getEntries()),
-				save: (choice) => pi.appendEntry(TIMEOUT_ENTRY, { timeout: choice === undefined ? "default" : choice }),
-				warn: (problem) => ctx?.hasUI && ctx.ui.notify(problem, "warning"),
-			}),
-		);
 		register();
 	});
 	pi.on("before_agent_start", (_event, context) => {
 		ctx = context;
 		register();
-	});
-
-	pi.registerCommand("ask-timeout", {
-		description: "How long permission questions wait before they are denied: 30m, off (wait forever), default, or global 30m; no argument shows it",
-		getArgumentCompletions: (prefix) => ["15m", "30m", "1h", "off", "default", "global"].filter((value) => value.startsWith(prefix.trim().toLowerCase())).map((value) => ({ value, label: value })),
-		handler: async (args, context) => {
-			const result = askSlot().timeout?.apply(args) ?? { ok: false, message: "Not ready yet. Try again in a moment." };
-			context.ui.notify(result.message, result.ok ? "info" : "warning");
-		},
 	});
 
 	// Pi emits this before the permission check. The end event also follows a blocked call.

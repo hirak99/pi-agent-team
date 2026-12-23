@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { ASK_SLOT_KEY, askSlot, type AskTerminal, type OpenAsk } from "../src/ask.ts";
-import adapter, { DETAIL_MAX, LINK_NAME, questionFor, terminalMustAnswer, TIMEOUT_ENTRY, unanswered, type Details } from "../src/permission-adapter.ts";
+import { ASK_SLOT_KEY, askSlot, type AskTerminal, type OpenAsk } from "../src/ask/ask.ts";
+import adapter, { DETAIL_MAX, LINK_NAME, questionFor, terminalMustAnswer, TIMEOUT_ENTRY, unanswered, type Details } from "../src/ask/permission-adapter.ts";
 
 const SERVICES = Symbol.for("@gotgenes/pi-permission-system:session-services");
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
@@ -17,13 +17,13 @@ afterEach(() => {
 
 process.env.PI_ASK_CONFIG = "/nonexistent/pi-ask.json";
 
-async function session(id: string, hasUI: boolean, entries: unknown[] = []) {
+async function session(id: string, hasUI: boolean, entries: unknown[] = [], installed = true) {
 	const handlers = new Map<string, Array<(event: any, ctx: any) => void>>();
 	const bus = new Map<string, (event: unknown) => void>();
 	const registered: Array<{ name: string; authorize: (details: Details) => Promise<{ kind: string; reason?: string }> }> = [];
 	const services = (Reflect.get(globalThis, SERVICES) ?? new Map()) as Map<string, unknown>;
 	Reflect.set(globalThis, SERVICES, services);
-	services.set(id, { registerAuthorizer: (name: string, authorize: never) => (registered.push({ name, authorize }), () => registered.splice(0)) });
+	if (installed) services.set(id, { registerAuthorizer: (name: string, authorize: never) => (registered.push({ name, authorize }), () => registered.splice(0)) });
 	const stop = new AbortController();
 	const never: AskTerminal = { select: (_t, _o, options) => new Promise((resolve) => options?.signal?.addEventListener("abort", () => resolve(undefined))), input: async () => undefined };
 	const ctx = { hasUI, ui: never, signal: stop.signal, sessionManager: { getSessionId: () => id, getEntries: () => entries } };
@@ -173,4 +173,12 @@ test("words the question for tools and skills", () => {
 	const tool = questionFor({ payload: { kind: "tool", request: { surface: "write", toolName: "write", value: "a.txt" }, evidence: [{ label: "Input", text: "hello" }] } });
 	assert.deepEqual([tool.title, tool.detail], ["Allow write?", "a.txt\nInput: hello"]);
 	assert.equal(questionFor({ payload: { kind: "skill", request: { surface: "skill", value: "deploy" } } }).title, "Allow this skill?");
+});
+
+test("without the permission package there is no timeout and no /ask-timeout", async () => {
+	const s = await session("s1", true, [], false);
+	s.emit("before_agent_start");
+	assert.equal(s.commands.size, 0);
+	assert.equal(askSlot().timeout, undefined);
+	s.emit("session_shutdown");
 });

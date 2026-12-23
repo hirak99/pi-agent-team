@@ -1,4 +1,4 @@
-// Open questions from an agent's extensions, shown above the message box until a person answers. See the pi-ask package.
+// Open questions from an agent's extensions, shown above the message box until a person answers. See ask/ask.ts.
 
 export interface AskChoiceView {
 	id: string;

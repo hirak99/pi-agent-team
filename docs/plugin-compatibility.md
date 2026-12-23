@@ -6,7 +6,7 @@ required, and [most other Pi extensions](#other-extensions) work too.
 | Plugin | Adds | In the Team Console |
 | --- | --- | --- |
 | [pi-subagents](#pi-subagents) | Temporary helpers inside one agent | Running helpers and their activity |
-| [pi-permission-system](#pi-permission-system) | Rules for what an agent may run | Questions you can answer, with [Ask](../packages/pi-ask/README.md) |
+| [pi-permission-system](#pi-permission-system) | Rules for what an agent may run | [Questions you can answer](../packages/pi-team-console/docs/permission-prompts.md) |
 | [pi-tasks](#pi-tasks-use-worklist-instead) | Session task lists | Use [Worklist](../packages/pi-worklist/README.md) instead |
 
 ## pi-subagents
@@ -33,15 +33,13 @@ separate agents.
 
 [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
 checks each tool call against your rules, and allows it, blocks it or asks you
-first. Follow the [Ask setup](../packages/pi-ask/README.md#use-it-with-pi-permission-system),
-which has the tested version, how to install it for one project, and sample rules.
+first. Follow the [setup steps](../packages/pi-team-console/docs/permission-prompts.md#set-up-pi-permission-system),
+which have the tested version, how to install it for one project, and sample rules.
 
-**In the Console, with Ask:** the question appears above the message box with
+**In the Console:** the question appears above the message box with
 buttons to approve or deny it, and you can get a notification. The chat records who answered
 and what a rule blocked. A question nobody answers is denied after 15 minutes,
 which you can change with `/ask-timeout`. Questions from helpers work too.
-
-**Without Ask:** the Console shows only that the agent is waiting for input.
 
 It catches mistakes, but it is not a sandbox: a script can still do things the
 rules do not see.
@@ -77,9 +75,8 @@ Most other Pi extensions also work with no extra setup:
 
 ## Answering prompts
 
-An extension that asks through [Ask](../packages/pi-ask/README.md) gets a card in
-the Console, and you can answer there or in the terminal. Ask includes an adapter
-for `pi-permission-system`.
+An extension that asks [through the Console](../packages/pi-team-console/docs/permission-prompts.md#ask-from-your-own-extension) gets a card there, and you can
+answer there or in the terminal. `pi-permission-system`'s questions work this way.
 
 For any other blocking extension dialog, the Console shows **Waiting for
 input**, without the dialog or its choices. Answer in the

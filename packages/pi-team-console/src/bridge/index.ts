@@ -17,6 +17,7 @@ import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
 import { STATUS_ITEMS_MAX } from "../protocol.ts";
 import { MAX_MODEL_OPTIONS, parseModelPreset } from "../model-picker.ts";
 import { allowsModelSwitch, isModelSwitchList, webModelArgs } from "../model-switch.ts";
+import permissionAdapter from "../ask/permission-adapter.ts";
 import { AskBridge } from "./asks.ts";
 import { TaskReader, summariseWorklist, taskFileCandidates, type TaskSummary } from "./tasks.ts";
 import type { AgentStatus, ModelReply, ModelRequest, PromptFromWeb, ReloadAgent, ReloadAgentReply, ReloadBlocker, SessionCloseReply, StatusItem, TaskItem } from "../protocol.ts";
@@ -97,6 +98,8 @@ const CARD_GUIDELINE =
 type AnyCtx = any;
 
 export default function piTeamConsole(pi: ExtensionAPI): void {
+	// Here rather than in package.json, so it also loads where settings name this file directly. It runs in subagents too.
+	permissionAdapter(pi);
 	let ctxRef: AnyCtx | null = null;
 	let sessionId: string | null = null;
 	let client: BridgeClient | null = null;
@@ -859,7 +862,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			if (modelSwitch !== undefined && !isModelSwitchList(modelSwitch)) throw new Error("invalid model switch policy");
 			const args = webModelArgs(text);
 			const listing = args?.split(/\s+/, 1)[0]?.toLowerCase() === "list";
-			reply = await runControlMessage(text, buildControlEnv(modelSwitch, listing), [...WEB_COMMANDS, compactAtCommand, askTimeoutCommand], "/");
+			reply = await runControlMessage(text, buildControlEnv(modelSwitch, listing), [...WEB_COMMANDS, compactAtCommand, ...(askBridge.hasTimeout ? [askTimeoutCommand] : [])], "/");
 		} catch (error) {
 			reply = `❌ Command failed: ${error instanceof Error ? error.message : String(error)}`;
 		}
@@ -889,8 +892,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		usage: "/ask-timeout [30m|off|default|global 30m]",
 		description: "Show or set how long permission questions wait before they are denied: for this session, or (global) as the default for sessions without their own",
 		run: async (args) => {
-			const reply = askBridge.timeout(args);
-			if (!reply) return "ℹ️ This agent does not ask for permission, so there is no timeout.";
+			const reply = askBridge.timeout(args)!;
 			return `${reply.ok ? "" : "❌ "}${reply.message.slice(0, 600)}`;
 		},
 	};

@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { savedTimeout, TIMEOUT_ENTRY } from "../src/permission-adapter.ts";
-import { BUILT_IN_MS, configPath, formatTimeout, parseTimeout, readDefault, timeoutControl, type Choice } from "../src/timeout.ts";
+import { savedTimeout, TIMEOUT_ENTRY } from "../src/ask/permission-adapter.ts";
+import { BUILT_IN_MS, configPath, formatTimeout, parseTimeout, readDefault, timeoutControl, type Choice } from "../src/ask/timeout.ts";
 
 const MINUTE = 60_000;
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot, useTerminal, type AskRequest, type AskTerminal, type OpenAsk } from "../src/ask.ts";
+import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot, useTerminal, type AskRequest, type AskTerminal, type OpenAsk } from "../src/ask/ask.ts";
 
 const request = (detail: string): AskRequest => ({
 	title: "Allow this command?", detail, source: "test",

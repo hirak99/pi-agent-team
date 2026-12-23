@@ -1,54 +1,21 @@
-# pi-ask
+# Permission prompts and questions
 
-Lets a Pi extension ask a person a question and wait for the answer. The question shows in the
-[Team Console](../pi-team-console) and in the terminal at the same time, and the first answer wins.
+With the Team Console, you can answer [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)'s
+questions from the browser, so approving a command does not need the terminal. A question shows in the Console and in the
+terminal at the same time, and the first answer wins. It is part of the Console, so there is nothing else to install here.
 
-It comes with an adapter that sends [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)'s
-questions the same way, so approving a command does not need the terminal.
-
-## Ask from your own extension
-
-```ts
-import { askPerson } from "../../pi-ask/src/ask.ts";
-
-const answer = await askPerson({
-  title: "Where should this release go?",
-  detail: "v1.4.0",                    // optional, shown word for word
-  source: "release-helper",
-  choices: [
-    { id: "staging", label: "Staging only" },
-    { id: "all", label: "Staging, then production" },
-  ],
-}, { signal: ctx.signal });
-
-if (answer?.choice === "all") { /* … */ }
-```
-
-- It waits for as long as it takes, unless you pass `timeoutMs`.
-- `undefined` means no answer: nobody can answer (no Console and no terminal), `signal` cancelled the question, or the
-  time ran out (`onTimeout` tells you). Pass `ctx.signal` so that Stop cancels it. Never treat `undefined` as a yes.
-- `answer.by` says who answered and where. Names from the Console come from the sign-in.
-- A choice can have a `style` (`approve`, `deny`, `link`), a `reason` (the person may add a text; the value is the hint
-  in the empty field) and a `record` (how the chat words it, as in "Arnab *approved once*: …").
-- In the terminal, Esc picks the `deny` choice if there is one. It never approves.
-- Questions from subagents work too. They show in the main session's terminal.
-
-Call `useTerminal(ctx.ui)` in `session_start` (and the function it returns in `session_shutdown`) so that questions can
-use the terminal. The permission adapter already does this when it is loaded.
-
-## Use it with pi-permission-system
+## Set up pi-permission-system
 
 Tested with version 57.0.0. The package has frequent breaking changes, so pin the version.
 
-1. Install both for one project, from its folder:
+1. Install it for one project, from its folder:
 
    ```bash
    pi install -l --approve npm:@gotgenes/pi-permission-system@57.0.0
-   pi install -l --approve <path to this repo>/packages/pi-ask
    ```
 
 2. Put your rules in `.pi/extensions/pi-permission-system/config.json`.
-   [`examples/permission-config.json`](examples/permission-config.json) is a starting point. Keep this line, which turns
+   [`examples/permission-config.json`](../examples/permission-config.json) is a starting point. Keep this line, which turns
    the adapter on:
 
    ```json
@@ -61,6 +28,8 @@ Tested with version 57.0.0. The package has frequent breaking changes, so pin th
 
 A question is denied after **15 minutes**. The agent is told that the user seems to be away, that it should not retry or
 work around it for now, and to ask again later. To run the command after all, tell the agent, and it asks again.
+
+`/ask-timeout` exists only for agents that have the permission package.
 
 | Command (chat box or terminal) | Effect |
 | --- | --- |
@@ -88,8 +57,37 @@ What to know:
   them reliably.
 - **It is not a sandbox.** The rules catch mistakes. A script can still do things they do not see.
 
+## Ask from your own extension
+
+```ts
+import { askPerson } from "../../pi-team-console/src/ask/ask.ts";
+
+const answer = await askPerson({
+  title: "Where should this release go?",
+  detail: "v1.4.0",                    // optional, shown word for word
+  source: "release-helper",
+  choices: [
+    { id: "staging", label: "Staging only" },
+    { id: "all", label: "Staging, then production" },
+  ],
+}, { signal: ctx.signal });
+
+if (answer?.choice === "all") { /* … */ }
+```
+
+- It waits for as long as it takes, unless you pass `timeoutMs`.
+- `undefined` means no answer: nobody can answer (no Console and no terminal), `signal` cancelled the question, or the
+  time ran out (`onTimeout` tells you). Pass `ctx.signal` so that Stop cancels it. Never treat `undefined` as a yes.
+- `answer.by` says who answered and where. Names from the Console come from the sign-in.
+- A choice can have a `style` (`approve`, `deny`, `link`), a `reason` (the person may add a text; the value is the hint
+  in the empty field) and a `record` (how the chat words it, as in "Arnab *approved once*: …").
+- In the terminal, Esc picks the `deny` choice if there is one. It never approves.
+- Questions from subagents work too. They show in the main session's terminal.
+
+The Console already lets questions use the terminal. There is no tool for agents to ask with.
+
 ## How it fits together
 
 Pi loads each extension in isolation and runs subagents in the same process, so open questions live in one process-wide
-slot, `Symbol.for("pi-ask:v1")`. The Console bridge reads the slot without importing this package, so neither needs the
-other. Everything about pi-permission-system is in `src/permission-adapter.ts`; delete that file to drop it.
+slot, `Symbol.for("pi-ask:v1")`. The code is in [`src/ask`](../src/ask), and the Console bridge loads it. Everything
+about pi-permission-system is in `src/ask/permission-adapter.ts`.

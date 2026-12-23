@@ -1,8 +1,8 @@
 // Ask a person a question. It shows in the Team Console (when connected) and in the terminal; the first answer wins.
 //
 // Pi loads every extension in isolation and runs subagents in the same process, so open questions live in one
-// process-wide slot. The Console bridge reads that slot without importing this package. Keep its shape compatible,
-// or change the version in the key.
+// process-wide slot. Sessions loaded before and after a reload can share it, so keep its shape compatible or change
+// the version in the key.
 
 import { randomUUID } from "node:crypto";
 

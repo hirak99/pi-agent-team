@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot, useTimeout } from "../../pi-ask/src/ask.ts";
+import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot, useTimeout } from "../src/ask/ask.ts";
 import { parseAccess } from "../src/access.ts";
 import { ASK_DETAIL_MAX, cleanAsks } from "../src/asks.ts";
 import { askRecord } from "../src/bridge/asks.ts";
@@ -142,7 +142,7 @@ test("the bridge carries a question to the browser and the answer back, and reco
 			browser.send({ type: "send", agentKey: KEY, text });
 			return ((await next) as Extract<HubToBrowser, { type: "message" }>).message.text;
 		};
-		assert.match(await ran("/ask-timeout 30m"), /does not ask for permission/);
+		assert.match(await ran("/ask-timeout 30m"), /Unknown command/);
 		const typed: string[] = [];
 		const release = useTimeout({ current: () => 1, apply: (text) => (typed.push(text), { ok: text !== "x", message: "Said so." }) });
 		await browser.waitFor((m): m is never => agentsMsg(m) && agentOf(m)?.askTimeout === true);

@@ -250,7 +250,8 @@ test("a supporting hub gives a transient Mermaid prompt hint; an older hub on re
 	const webRoot = fileURLToPath(new URL("../web", import.meta.url));
 	const vendor = { "/vendor/mermaid.min.js": createRequire(import.meta.url).resolve("mermaid/dist/mermaid.min.js") };
 	await withExtension(async ({ fx, browser, fake, ctx }) => {
-		const run = () => fake.results("before_agent_start", { systemPrompt: "Other hooks remain." }, ctx);
+		// Hooks that add nothing to the prompt are left out.
+		const run = async () => (await fake.results("before_agent_start", { systemPrompt: "Other hooks remain." }, ctx)).filter(Boolean);
 		const hint = "Team Console renders fenced `mermaid` code blocks as diagrams in your replies. Use Mermaid when a diagram would communicate something more clearly than text alone. Use at most 10 diagrams per message.";
 		browser.close();
 		for (let i = 0; i < 2; i++) assert.deepEqual(await run(), [{ systemPrompt: `Other hooks remain.\n\n${hint}` }]);
@@ -265,7 +266,7 @@ test("a supporting hub gives a transient Mermaid prompt hint; an older hub on re
 		const nextBrowser = await openBrowser(restarted, (await login(restarted)).cookie!);
 		try {
 			await nextBrowser.waitFor((m) => agentsMsg(m) && agentOf(m)?.connected === true, "connected to old hub");
-			assert.deepEqual(await run(), [undefined]);
+			assert.deepEqual(await run(), []);
 		} finally {
 			nextBrowser.close();
 			await restarted.cleanup();

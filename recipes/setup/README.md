@@ -15,7 +15,6 @@ used without Team Console. For plugins from other projects, see
 | **Background Jobs** (`packages/pi-background-jobs`) | Long-running commands as jobs with bounded output | jobs pill and list | recommended |
 | **Compact At** (`packages/pi-compact-at`) | Compact at a token limit you choose, with a default (`/compact-at`) | limit in the context popover and bar, `/compact-at` | optional, inert until set |
 | **Team Console** (`packages/pi-team-console`) | Web UI for all agents: chat, board, status, phone friendly | | optional, recommended |
-| **Ask** (`packages/pi-ask`) | Questions from extensions, such as whether to allow a command | a card to answer from, `/ask-timeout` | optional |
 | **Discord Remote** (`packages/discord-remote`) | The same remote chat over Discord | | optional alternative |
 
 Provider-specific extras (subscription usage meters, for example) are recipes, not

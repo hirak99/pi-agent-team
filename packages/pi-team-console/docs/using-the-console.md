@@ -120,8 +120,8 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   locally or through the [Terminal tab](#use-the-pi-terminal) on an eligible
   session. Screens that do not emit Pi's `ui_prompt_start` / `ui_prompt_end`
   events are not detected.
-- **Questions that block an agent** (optional [`pi-ask`](../../pi-ask)): when an extension asks through it, for example
-  before a command that needs approval, the question shows above the message box with its choices. The agent reads
+- **Questions that block an agent** ([permission prompts](permission-prompts.md)): when an extension asks through the Console,
+  for example before a command that needs approval, the question shows above the message box with its choices. The agent reads
   **Needs your answer**, counts under `⚑ Needs you`, and you can get a notification, which never contains the command.
   The agent does nothing else until somebody answers, here or in the terminal; the first answer wins and the chat
   records who gave it. You can still type a message, but it is delivered after the answer and never counts as one.
@@ -275,7 +275,7 @@ Handled by the bridge and never sent to the model: `/model [list [filter]|<name>
 `/thinking [level]`, `/reload` (queued while busy), `/compact [instructions]`
 (refused while the agent is working, because Pi's compaction would interrupt the
 turn), `/compact-at [250k|off|default|global 250k]` (only for agents with `pi-compact-at`),
-`/ask-timeout [30m|off|default|global 30m]` (only for agents with `pi-ask`), `/stop` (also cancels a running compaction), `/help`. An unknown
+`/ask-timeout [30m|off|default|global 30m]` (only for agents with `pi-permission-system`), `/stop` (also cancels a running compaction), `/help`. An unknown
 `/command` is rejected. The console trims leading whitespace before checking for
 commands. Paths such as `/home/me/x` are ordinary text. Discord keeps its `!`
 commands.

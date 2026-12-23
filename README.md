@@ -49,7 +49,6 @@ Follow the [first-agent recipe](recipes/getting-started/README.md) to add more a
 | [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. |
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. |
 | [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. |
-| [Ask](packages/pi-ask/README.md) · optional | Let an extension ask you a question, and answer it in the Team Console or the terminal. |
 | [Team Console](packages/pi-team-console/README.md) · optional | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. |
 | [Discord Remote](packages/discord-remote/README.md) · optional | Chat with and steer agents from Discord. |
 
@@ -60,7 +59,7 @@ The extensions here have specific support for these:
 | Plugin | Use it to |
 | --- | --- |
 | [pi-subagents](https://github.com/tintinweb/pi-subagents) | Give an agent short-lived helpers for a review or research. The Team Console shows them while they run. |
-| [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) | Ask you before risky commands. With [Ask](packages/pi-ask/README.md#use-it-with-pi-permission-system), you can answer from the Team Console. |
+| [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) | Ask you before risky commands. You can [answer from the Team Console](packages/pi-team-console/docs/permission-prompts.md). |
 
 Most other Pi extensions also work with no extra setup, whether they add tools, skills, commands or model providers, including bridges to other coding agents. For example, I use [pi-web-access](https://www.npmjs.com/package/pi-web-access) for web search. Interactive ones work in the terminal, which you can also open from the Team Console.
 

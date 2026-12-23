@@ -1,41 +1,8 @@
-// Connects the process-wide question slot of the optional pi-ask package to the hub. Like the other optional
-// packages, it is not imported: only the shape of the slot is shared.
+// Connects the process-wide question slot (see ../ask/ask.ts) to the hub.
 
+import { askSlot as slot, type AskEvent as Event } from "../ask/ask.ts";
 import { scrubSecrets } from "../hub/scrub.ts";
 import type { AskView } from "../asks.ts";
-
-interface Choice {
-	id: string;
-	label: string;
-	record?: string;
-}
-interface Answer {
-	choice: string;
-	reason?: string;
-	by: { name: string; via: "console" | "terminal" };
-}
-interface Ask extends AskView {
-	choices: Array<AskView["choices"][number] & Choice>;
-	answer(answer: Answer): boolean;
-}
-type Event = { type: "opened"; ask: Ask } | { type: "closed"; ask: Ask; answer?: Answer; outcome?: string } | { type: "settings" };
-interface Slot {
-	asks: Map<string, Ask>;
-	listeners: Set<(event: Event) => void>;
-	remotes: Set<object>;
-	/** How long permission questions wait. Present when the agent has them. */
-	timeout?: { apply(text: string): { ok: boolean; message: string } };
-}
-
-const ASK_SLOT_KEY = Symbol.for("pi-ask:v1");
-
-function slot(): Slot {
-	const found = Reflect.get(globalThis, ASK_SLOT_KEY) as Slot | undefined;
-	if (found) return found;
-	const created: Slot = { asks: new Map(), listeners: new Set(), remotes: new Set() };
-	Reflect.set(globalThis, ASK_SLOT_KEY, created);
-	return created;
-}
 
 /** One chat line for a closed question, or undefined when there is nothing to record. */
 export function askRecord({ ask, answer, outcome }: Extract<Event, { type: "closed" }>): string | undefined {

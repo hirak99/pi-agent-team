@@ -88,6 +88,8 @@ grant. To keep seeing them yourself, set `access.users.operator.ephemeral` to
 
 - **[Using the Console](docs/using-the-console.md):** find agents, send messages,
   handle reviews, switch models, use Scratch and the terminal, and get notified.
+- **[Permission prompts](docs/permission-prompts.md):** approve or deny an
+  agent's risky commands from the browser.
 - **[Configuration](docs/configuration.md):** manage user access, sidebar groups,
   retention, model allowlists, launch profiles, quota meters, and push settings.
 - **[Deployment](docs/deployment.md):** run the hub as a service, put it behind
