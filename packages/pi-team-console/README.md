@@ -17,15 +17,21 @@ files. See [task provider compatibility](../../docs/plugin-compatibility.md).
 
 ## Setup
 
-Use an existing Pi installation and Node.js 22.19 or newer:
+Use an existing Pi installation and Node.js 22.19 or newer. **Install the core
+extensions along with the Console:**
 
 ```bash
+pi install npm:@hirak99/pi-agent-team   # core: teams, tasks, watches, background jobs
 pi install npm:pi-team-console
 ```
 
+The Console is built to show and steer a team. Without the core extensions you
+can still chat with your sessions, but there are no teams, tasks, watches or
+background jobs.
+
 For your first, personal Console, keep one login and leave agent access rules
-unset. No agent allowlist is needed. The core extensions are a separate package;
-see [Install and run the extensions](../../docs/installation.md).
+unset. No agent allowlist is needed. For other ways to install, see
+[Install and run the extensions](../../docs/installation.md).
 
 **First-operator permissions.** When setting up a Console for its trusted owner
 (including automated setup), explicitly enable all available operator
