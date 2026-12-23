@@ -4,7 +4,7 @@ import { store, send, selectAgent, needsYou } from "./store.js";
 import { esc, dur, plainInline } from "./render.js";
 import { modelLabel } from "./model-label.js";
 import { appUrl } from "./paths.js";
-import { groupFilterKey, groupStorageKey, sidebarSections, SidebarGroupExpansion } from "./sidebar-layout.js";
+import { atTerminal, groupFilterKey, groupStorageKey, sidebarSections, SidebarGroupExpansion } from "./sidebar-layout.js";
 import { needsCoreNote } from "./core-note.js";
 
 const label = (a) => a.alias || a.name;
@@ -65,7 +65,7 @@ function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } =
 	// A lead always shows in their group, so there is nothing to pin or mute. One muted earlier can still be unmuted.
 	const pinTitle = a.pinned ? "Unpin" : inGroup ? "Keep visible when the team is folded" : "Pin to top";
 	const line = secondLine(a);
-	const dot = a.waitingForInput ? "waiting" : a.state;
+	const dot = a.waitingForInput ? "blocked" : a.state;
 	const displayName = esc(label(a));
 	const name = esc(a.name);
 	const unread = a.unread > 0 && !(a.flags > 0);
@@ -93,7 +93,7 @@ function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } =
 }
 
 function groupSection(group, index, selectedGroup) {
-	const { id, label: name, leadRow, pinnedRows, rows, asks, reviews, highlights } = group;
+	const { id, label: name, leadRow, pinnedRows, rows, asks, blocked, reviews, highlights } = group;
 	const title = esc(name);
 	const groupId = esc(id);
 	let heading = `<div class="team-group-heading"><span class="team-group-title" title="${title}">${title}</span></div>`;
@@ -107,10 +107,11 @@ function groupSection(group, index, selectedGroup) {
 		const reviewLabel = reviews > 0 ? `${reviews} open ${reviews === 1 ? "review" : "reviews"}` : "";
 		const highlightLabel = highlights > 0 ? `${highlights} ${highlights === 1 ? "highlight" : "highlights"}` : "";
 		const askLabel = asks > 0 ? `${asks} ${asks === 1 ? "question" : "questions"} waiting` : "";
-		const badges = (askLabel ? `<span class="chip ask" title="${askLabel}">? ${asks}</span>` : "") + (reviewLabel ? `<span class="chip flag" title="${reviewLabel}">⚑ ${reviews}</span>` : "") +
+		const blockedLabel = blocked > 0 ? `${blocked} waiting at the terminal` : "";
+		const badges = (blockedLabel ? `<span class="chip blocked" title="${blockedLabel}">! ${blocked}</span>` : "") + (askLabel ? `<span class="chip ask" title="${askLabel}">? ${asks}</span>` : "") + (reviewLabel ? `<span class="chip flag" title="${reviewLabel}">⚑ ${reviews}</span>` : "") +
 			(highlightLabel ? `<span class="chip star" title="${highlightLabel}">★ ${highlights}</span>` : "");
-		const attention = reviews > 0 || asks > 0 ? " attn-flag" : highlights > 0 ? " attn-star" : "";
-		const accessibleName = [name, count, askLabel, reviewLabel, highlightLabel].filter(Boolean).join(", ");
+		const attention = reviews > 0 || asks > 0 || blocked > 0 ? " attn-flag" : highlights > 0 ? " attn-star" : "";
+		const accessibleName = [name, count, blockedLabel, askLabel, reviewLabel, highlightLabel].filter(Boolean).join(", ");
 		heading = `<button type="button" class="team-group-toggle${attention}${id === selectedGroup ? " contains-selection" : ""}" data-group-toggle="${groupId}" aria-expanded="${open}" aria-controls="${target}" aria-label="${esc(accessibleName)}">
 			<span class="team-group-chevron" aria-hidden="true">${open ? "▾" : "▸"}</span>
 			<span class="team-group-title" title="${title}">${title}</span>
@@ -150,8 +151,9 @@ export function renderSidebar() {
 	if (muted.length) {
 		const flags = muted.reduce((n, a) => n + (a.flags > 0 ? 1 : 0), 0);
 		const asks = muted.reduce((n, a) => n + (a.asks ?? 0), 0);
+		const blocked = muted.filter(atTerminal).length;
 		const open = store.mutedOpen || store.filters.needs || store.filters.q.trim() !== "" || muted.some((a) => a.key === store.selected);
-		const badge = (asks > 0 ? ` <span class="chip ask" title="Waiting for your answer">? ${asks}</span>` : "") + (flags > 0 ? ` <span class="chip flag">⚑ ${flags}</span>` : "");
+		const badge = (blocked > 0 ? ` <span class="chip blocked" title="Waiting at the terminal">! ${blocked}</span>` : "") + (asks > 0 ? ` <span class="chip ask" title="Waiting for your answer">? ${asks}</span>` : "") + (flags > 0 ? ` <span class="chip flag">⚑ ${flags}</span>` : "");
 		html += `<div class="section mutedhead" data-muted-toggle="1">${open ? "▾" : "▸"} Muted · ${muted.length}${badge}</div>${open ? muted.map((a) => row(a, { lead: leads.has(a.key) })).join("") : ""}`;
 	}
 	const agentlist = $("agentlist");

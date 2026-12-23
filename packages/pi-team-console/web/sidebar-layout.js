@@ -1,4 +1,8 @@
 // Pure sidebar projection and expansion state. The browser still owns row rendering.
+/** Stuck on a prompt in its terminal that this viewer can act on. Console questions are counted as asks instead. */
+export const atTerminal = (a) => a.waitingForInput === true && a.access !== "view" && !(a.asks > 0);
+export const needsYou = (a) => a.flags > 0 || a.asks > 0 || atTerminal(a);
+
 const canGroup = (a) => a && !a.ephemeral && !a.muted;
 
 export function sidebarSections(list, layout, agents, selected) {
@@ -38,6 +42,7 @@ export function sidebarSections(list, layout, agents, selected) {
 		...group,
 		reviews: group.rows.reduce((total, a) => total + (a.flags ?? 0), 0),
 		asks: group.rows.reduce((total, a) => total + (a.asks ?? 0), 0),
+		blocked: group.rows.filter(atTerminal).length,
 		highlights: group.rows.reduce((total, a) => total + (a.highlights ?? 0), 0),
 	}));
 	// Temporary filters do not change ownership. Only a selected collapsible member needs revealing.

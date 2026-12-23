@@ -1,7 +1,7 @@
 :root {
   --bg:#0f1218; --panel:#161b24; --panel2:#1c2230; --line:#262e3d; --text:#e6e9ef; --muted:#8b95a7;
   --accent:#6ea8fe; --accent-bg:#1d3557; --ok:#4ade80; --busy:#fbbf24; --off:#5b6475; --err:#f87171;
-  --waiting:var(--busy); --ring:rgba(251,191,36,.45);
+  --waiting:var(--busy); --blocked:#f4664a; --blocked-text:#ff7a5c; --ring:rgba(251,191,36,.45);
   --flag:#fb923c; --flag-bg:#3a2412; --ask-bg:#231f12; --star:#facc15; --star-bg:#33300f; --mark:#c084fc;
   --user-a:#2b3a55; --user-b:#3b2f4d; --user-c:#27423a; --user-d:#4a3a2a; --code:#0b0e14;
 }
@@ -205,6 +205,10 @@ aside { grid-column:1; grid-row:2 / -1; background:var(--panel); border-right:1p
 .dot.busy { background:var(--busy); animation:pulse 1.6s infinite; }
 /* Waiting on subagents: the main agent is idle but tokens are still being spent. A hollow ring, so it differs from "working" by shape and not only by hue. */
 .dot.waiting { background:transparent; border:2px solid var(--waiting); animation:ring 2.6s infinite; }
+/* Stopped until you act, unlike the ring: a solid mark with its own shape. */
+.dot.blocked { width:14px; height:14px; margin:4px -2px 0; background:var(--blocked); color:#fff; font:800 11px/14px sans-serif; text-align:center; }
+.dot.blocked::after { content:"!"; }
+.chip.blocked { color:var(--blocked-text); border-color:#6b2a1c; }
 @keyframes ring { 0%,100%{box-shadow:0 0 0 0 var(--ring);} 50%{box-shadow:0 0 0 5px rgba(251,191,36,0);} }
 @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(251,191,36,.55);} 70%{box-shadow:0 0 0 7px rgba(251,191,36,0);} 100%{box-shadow:0 0 0 0 rgba(251,191,36,0);} }
 /* Overlay the columns horizontally; the taller of the text and chips sets the row height. */
@@ -218,7 +222,7 @@ aside { grid-column:1; grid-row:2 / -1; background:var(--panel); border-right:1p
 .orig { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .line2 { color:var(--muted); font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .line2.flag { color:var(--flag); font-weight:600; }
-.line2.input-wait { color:var(--waiting); }
+.line2.input-wait { color:var(--blocked-text); }
 .chips { justify-self:end; z-index:1; display:flex; flex-wrap:wrap; gap:3px; justify-content:flex-end; align-content:flex-start; max-width:var(--agent-chip-max); }
 .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:var(--panel2); color:var(--muted); border:1px solid var(--line); white-space:nowrap; }
 .chip.flag { color:var(--flag); background:var(--flag-bg); border-color:#6b3d17; font-weight:700; }
@@ -323,6 +327,8 @@ button.model-chip:hover, button.model-chip[aria-expanded="true"] { border-color:
 .runlist li.task.completed .tglyph { color:var(--ok); }
 .pill.idle { color:var(--ok); border-color:#1f5a37; }
 .pill.waiting { color:var(--waiting); border-color:#6b5512; }
+.pill.blocked { color:var(--blocked-text); border-color:#6b2a1c; }
+.pill.blocked .dot { flex:none; width:12px; height:12px; margin:0; font-size:9px; line-height:12px; }
 .pill.busy { color:var(--busy); border-color:#6b5512; }
 .bar { position:relative; width:80px; height:6px; border-radius:3px; background:var(--line); overflow:hidden; display:inline-block; }
 /* Where the compaction limit is set (see limitTick); dark once the fill has passed it, so it stays visible. */
@@ -613,6 +619,7 @@ kbd { background:var(--panel2); border:1px solid var(--line); border-radius:4px;
   body.reading .chead .orig, body.reading .chead .tag, body.reading .chead .pencil, body.reading .session-close { display:none; }
   body.reading .chead .sline { display:inline-flex; align-items:center; gap:6px; flex:none; font-size:12px; color:var(--muted); white-space:nowrap; }
   .chead .sline .dot { width:8px; height:8px; margin-top:0; }
+  .chead .sline .dot.blocked { width:12px; height:12px; margin:0; font-size:9px; line-height:12px; }
 }
 
 /* Tasks page: every Worklist task, whoever owns it. It replaces the chat area, and the sidebar stays. */

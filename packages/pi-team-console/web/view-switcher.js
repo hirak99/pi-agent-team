@@ -1,13 +1,15 @@
 // The header's view switcher: the Console's name, then a menu that moves between its global views (Agents, Tasks).
 // While another view hides the agent list, a dot says an agent needs you or has something new.
 
+import { needsYou } from "./sidebar-layout.js";
+
 const VIEWS = { agents: "Agents", tasks: "Tasks" };
 
 /** The wording for the Agents entry and whether anything needs attention. Muted agents stay quiet about unread messages, as in the sidebar. */
 export function attentionOf(agents) {
 	let needs = 0, unread = 0;
 	for (const agent of agents) {
-		if (agent.flags > 0 || agent.asks > 0) needs += 1;
+		if (needsYou(agent)) needs += 1;
 		else if (agent.unread > 0 && !agent.muted) unread += 1;
 	}
 	if (needs) return { level: "needs", count: needs, text: needs === 1 ? "1 needs you" : `${needs} need you` };

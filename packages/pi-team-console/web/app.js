@@ -76,7 +76,7 @@ function renderUser() {
 function renderChatHeader() {
 	const a = selectedAgent();
 	const displayName = agentLabel(a);
-	const state = a?.waitingForInput ? "waiting" : a?.state;
+	const state = a?.waitingForInput ? "blocked" : a?.state;
 	const title = $("chead-title");
 	title.title = displayName;
 	title.classList.toggle("orig", !a);
@@ -108,7 +108,7 @@ function renderStatus() {
 	const pills = [];
 	const context = [];
 	if (a) {
-		if (a.waitingForInput) pills.push(`<span class="pill waiting" title="${a.asks > 0 ? "Answer above the message box" : "Respond in the Pi session"}">◌ ${esc(inputWaitText(a))}</span>`);
+		if (a.waitingForInput) pills.push(`<span class="pill blocked" title="${a.asks > 0 ? "Answer above the message box" : "Respond in the Pi session"}"><span class="dot blocked"></span>${esc(inputWaitText(a))}</span>`);
 		else if (a.state === "busy") pills.push(`<span class="pill busy">● Working${a.activity ? ` · ${esc(a.activity)}` : ""}</span>`);
 		else if (a.state === "waiting") pills.push(runPill(a, "subagents", "waiting", `◌ ${waitingText(a).replace(/^waiting/, "Waiting")}`));
 		else if (a.state === "idle") pills.push(`<span class="pill idle">● Idle${a.idleSince ? ` · ${esc(dur(a.idleSince))}` : ""}</span>`);
