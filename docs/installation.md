@@ -39,7 +39,7 @@ sandbox a Pi process.
 
 [Worklist](../packages/pi-worklist/README.md) is included by default. It works
 on its own and is the recommended provider for delegating work between agents.
-`/tasks` shows your own list, but sessions sharing the same local database can
+In the terminal, `/tasks` shows your own list, but sessions sharing the same local database can
 read each other's tasks. Use separate `PI_WORKLIST_DIR` directories to keep
 unrelated work apart. A package filter like the one above loads only the
 extensions you list.

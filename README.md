@@ -31,11 +31,9 @@ Start Pi in your first agent's working directory and ask it to register with a n
 
 > Register as Build Lead in the engineering team. Coordinate changes to the build and ask me before releasing.
 
-[Worklist](packages/pi-worklist/README.md) is included by default and is the recommended way to track and delegate work. Start with `/tasks` for your own open list. Once teammates are registered, try asking the lead:
+[Worklist](packages/pi-worklist/README.md) is included by default and is the recommended way to track and delegate work. See the list with `/tasks` in the terminal, or on the Team Console's Tasks page. Once teammates are registered, try asking the lead:
 
 > Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
-
-Already using `pi-tasks`? We recommend [switching to Worklist](docs/plugin-compatibility.md#pi-tasks-use-worklist-instead), which keeps one task list for the whole team.
 
 Follow the [first-agent recipe](recipes/getting-started/README.md) to add more agents, or ask your agent to read it and walk you through it. Team members on the same machine need the same team state directory. The [installation guide](docs/installation.md) explains local installs and how to enable the optional web or Discord interface. Review extensions before installing them: they run with Pi's operating-system permissions.
 
