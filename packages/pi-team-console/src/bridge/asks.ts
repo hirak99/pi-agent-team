@@ -18,11 +18,13 @@ interface Ask extends AskView {
 	choices: Array<AskView["choices"][number] & Choice>;
 	answer(answer: Answer): boolean;
 }
-type Event = { type: "opened"; ask: Ask } | { type: "closed"; ask: Ask; answer?: Answer; outcome?: string };
+type Event = { type: "opened"; ask: Ask } | { type: "closed"; ask: Ask; answer?: Answer; outcome?: string } | { type: "settings" };
 interface Slot {
 	asks: Map<string, Ask>;
 	listeners: Set<(event: Event) => void>;
 	remotes: Set<object>;
+	/** How long permission questions wait. Present when the agent has them. */
+	timeout?: { apply(text: string): { ok: boolean; message: string } };
 }
 
 const ASK_SLOT_KEY = Symbol.for("pi-ask:v1");
@@ -91,13 +93,22 @@ export class AskBridge {
 		return this.#started ? slot().asks.size : 0;
 	}
 
+	get hasTimeout(): boolean {
+		return this.#started && slot().timeout !== undefined;
+	}
+
+	/** Runs `/ask-timeout`; undefined when this agent has no permission questions. */
+	timeout(text: string): { ok: boolean; message: string } | undefined {
+		return slot().timeout?.apply(text);
+	}
+
 	/** The question to deal with first is first: a prompt that already has the terminal blocks the others there. */
 	list(): AskView[] {
 		if (!this.#started) return [];
 		return [...slot().asks.values()]
 			.sort((a, b) => Number(b.terminalOnly === true) - Number(a.terminalOnly === true) || a.openedAt - b.openedAt)
-			.map(({ id, title, detail, note, source, openedAt, choices, terminalOnly }) => ({
-				id, title, openedAt,
+			.map(({ id, title, detail, note, source, openedAt, expiresAt, choices, terminalOnly }) => ({
+				id, title, openedAt, ...(expiresAt ? { expiresAt } : {}),
 				...(detail ? { detail } : {}), ...(note ? { note } : {}), ...(source ? { source } : {}), ...(terminalOnly ? { terminalOnly } : {}),
 				choices: choices.map(({ id, label, style, reason }) => ({ id, label, ...(style ? { style } : {}), ...(reason !== undefined ? { reason } : {}) })),
 			}));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { ASK_SLOT_KEY, askSlot, type AskTerminal, type OpenAsk } from "../src/ask.ts";
-import adapter, { DETAIL_MAX, LINK_NAME, questionFor, terminalMustAnswer, type Details } from "../src/permission-adapter.ts";
+import adapter, { DETAIL_MAX, LINK_NAME, questionFor, terminalMustAnswer, TIMEOUT_ENTRY, unanswered, type Details } from "../src/permission-adapter.ts";
 
 const SERVICES = Symbol.for("@gotgenes/pi-permission-system:session-services");
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
@@ -15,7 +15,9 @@ afterEach(() => {
 	Reflect.deleteProperty(globalThis, SERVICES);
 });
 
-async function session(id: string, hasUI: boolean) {
+process.env.PI_ASK_CONFIG = "/nonexistent/pi-ask.json";
+
+async function session(id: string, hasUI: boolean, entries: unknown[] = []) {
 	const handlers = new Map<string, Array<(event: any, ctx: any) => void>>();
 	const bus = new Map<string, (event: unknown) => void>();
 	const registered: Array<{ name: string; authorize: (details: Details) => Promise<{ kind: string; reason?: string }> }> = [];
@@ -24,11 +26,12 @@ async function session(id: string, hasUI: boolean) {
 	services.set(id, { registerAuthorizer: (name: string, authorize: never) => (registered.push({ name, authorize }), () => registered.splice(0)) });
 	const stop = new AbortController();
 	const never: AskTerminal = { select: (_t, _o, options) => new Promise((resolve) => options?.signal?.addEventListener("abort", () => resolve(undefined))), input: async () => undefined };
-	const ctx = { hasUI, ui: never, signal: stop.signal, sessionManager: { getSessionId: () => id } };
-	adapter({ on: (name: string, fn: never) => void handlers.set(name, [...(handlers.get(name) ?? []), fn]), events: { on: (name: string, fn: never) => void bus.set(name, fn) } } as never);
+	const ctx = { hasUI, ui: never, signal: stop.signal, sessionManager: { getSessionId: () => id, getEntries: () => entries } };
+	const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>();
+	adapter({ registerCommand: (name: string, spec: never) => void commands.set(name, spec), appendEntry: (customType: string, data: unknown) => void entries.push({ type: "custom", customType, data }), on: (name: string, fn: never) => void handlers.set(name, [...(handlers.get(name) ?? []), fn]), events: { on: (name: string, fn: never) => void bus.set(name, fn) } } as never);
 	const emit = (name: string, event: unknown = {}): void => { for (const fn of handlers.get(name) ?? []) fn(event, ctx); };
 	emit("session_start");
-	return { registered, emit, bus: (name: string, event: unknown) => bus.get(name)!(event), stop, ask: (details: Details) => registered[0]!.authorize(details) };
+	return { commands, entries, registered, emit, bus: (name: string, event: unknown) => bus.get(name)!(event), stop, ask: (details: Details) => registered[0]!.authorize(details) };
 }
 
 test("registers once, only in its own session, and lets go on shutdown", async () => {
@@ -63,6 +66,36 @@ test("approve, deny with a reason, use the terminal, and Stop", async () => {
 	s.stop.abort();
 	assert.equal((await stopped).kind, "deny", "stopping never approves");
 	s.emit("session_shutdown");
+});
+
+test("denies when nobody answers in time, and tells the agent that the user is away", async () => {
+	const s = await session("main", true), kid = await session("kid", false);
+	askSlot().remotes.add({});
+	assert.equal(askSlot().timeout!.current(), 15 * 60_000);
+	const open = s.ask(bash("sudo reboot"));
+	assert.ok(Math.abs(head().expiresAt! - Date.now() - 15 * 60_000) < 1000);
+	head().answer({ choice: "approve", by });
+	assert.deepEqual(await open, { kind: "allow" });
+
+	const real = askSlot().timeout!;
+	askSlot().timeout = { ...real, current: () => 20 };
+	for (const asker of [s, kid]) assert.deepEqual(await asker.ask(bash("sudo reboot")), { kind: "deny", reason: unanswered(20) });
+	assert.match(unanswered(15 * 60_000), /within 15 minutes.*denied automatically.*seems to be away.*Do not retry/);
+	askSlot().timeout = real;
+
+	const said: string[] = [];
+	await s.commands.get("ask-timeout")!.handler("off", { ui: { notify: (text: string) => said.push(text) } });
+	assert.match(said[0]!, /wait until somebody answers/);
+	assert.deepEqual(s.entries, [{ type: "custom", customType: TIMEOUT_ENTRY, data: { timeout: null } }]);
+	const waiting = kid.ask(bash("sudo reboot"));
+	assert.equal(head().expiresAt, undefined, "a subagent follows the main session");
+	head().answer({ choice: "deny", by });
+	await waiting;
+	s.emit("session_shutdown");
+	assert.equal(askSlot().timeout, undefined);
+	const again = await session("main", true, s.entries);
+	assert.equal(askSlot().timeout!.current(), null, "kept after a restart");
+	again.emit("session_shutdown");
 });
 
 test("without a Console the package asks in the terminal itself", async () => {
@@ -106,10 +139,12 @@ test("shows the package's own terminal prompt until it is decided", async () => 
 	assert.deepEqual([head().terminalOnly, head().title, head().detail], [true, "Allow read?", "/srv/.env"]);
 	s.bus("permissions:decision", { requestId: "other", result: "allow" });
 	s.bus("permissions:decision", { requestId: "r1", result: "allow" });
+	s.bus("permissions:ui_prompt", { ...prompt, requestId: "r3" });
+	s.bus("permissions:decision", { requestId: "r3", result: "deny", resolution: "prompt_unanswered" });
 	s.bus("permissions:ui_prompt", { ...prompt, requestId: "r2" });
 	s.emit("session_shutdown");
 	await tick();
-	assert.deepEqual(outcomes, ["approved in the terminal", undefined]);
+	assert.deepEqual(outcomes, ["approved in the terminal", "denied automatically, because nobody answered in time", undefined]);
 });
 
 test("records blocks that nobody was asked about, once, and nothing else", async () => {

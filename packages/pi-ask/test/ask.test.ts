@@ -104,6 +104,32 @@ test("cancelling closes the question everywhere", async () => {
 	assert.equal(await askPerson(request("b"), { signal: stop.signal }), undefined);
 });
 
+test("closes by itself when the time runs out, also in the terminal, and not after an answer", async () => {
+	const { ui, open } = terminal();
+	useTerminal(ui);
+	const events: string[] = [];
+	askSlot().listeners.add((event) => { if (event.type === "closed") events.push(event.outcome ?? event.answer!.choice); });
+	let expired = 0;
+	const options = { timeoutMs: 40, onTimeout: () => void expired++ };
+	const late = askPerson(request("a"), options);
+	await tick();
+	const ask = head();
+	assert.ok(ask.expiresAt! > ask.openedAt);
+	assert.match(open[0]!.title, /Denied automatically if nobody answers in/);
+	assert.equal(await late, undefined);
+	assert.equal(open.length, 0);
+	assert.equal(ask.answer(console_("approve")), false, "too late to approve");
+	const answered = askPerson(request("b"), options);
+	head().answer(console_("approve"));
+	assert.equal((await answered)?.choice, "approve");
+	await new Promise((resolve) => setTimeout(resolve, 60));
+	assert.equal(expired, 1);
+	assert.deepEqual(events, ["denied automatically, because nobody answered in less than a minute", "approve"]);
+	const list = askPerson({ title: "Where?", source: "test", choices: [{ id: "a", label: "A" }] }, { timeoutMs: 10 });
+	await list;
+	assert.match(events.at(-1)!, /^closed automatically/);
+});
+
 test("a listener that throws does not affect the question; the first session keeps the terminal", async () => {
 	askSlot().listeners.add(() => { throw new Error("broken"); });
 	const first = terminal(), second = terminal();

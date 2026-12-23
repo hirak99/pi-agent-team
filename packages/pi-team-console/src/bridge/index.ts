@@ -199,6 +199,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			...(reloadSupported ? { reloadReady: reloadBlocker === null, reloadBlocker } : {}),
 			busy: working(),
 			waitingForInput: waitingForInput || askBridge.count > 0,
+			askTimeout: askBridge.hasTimeout,
 			activity: compacting ? "compacting context…" : activity,
 			...(model ? { model } : {}),
 			...(thinking ? { thinking } : {}),
@@ -858,7 +859,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			if (modelSwitch !== undefined && !isModelSwitchList(modelSwitch)) throw new Error("invalid model switch policy");
 			const args = webModelArgs(text);
 			const listing = args?.split(/\s+/, 1)[0]?.toLowerCase() === "list";
-			reply = await runControlMessage(text, buildControlEnv(modelSwitch, listing), [...WEB_COMMANDS, compactAtCommand], "/");
+			reply = await runControlMessage(text, buildControlEnv(modelSwitch, listing), [...WEB_COMMANDS, compactAtCommand, askTimeoutCommand], "/");
 		} catch (error) {
 			reply = `❌ Command failed: ${error instanceof Error ? error.message : String(error)}`;
 		}
@@ -880,6 +881,17 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			if (takeCompactAt(reply.result?.limit, reply.result?.source)) pushStatus();
 			// The extension words the answer, so the TUI and the console say the same thing.
 			return (reply.message ?? "Done.").slice(0, 600);
+		},
+	};
+
+	const askTimeoutCommand: ControlCommand = {
+		name: "ask-timeout",
+		usage: "/ask-timeout [30m|off|default|global 30m]",
+		description: "Show or set how long permission questions wait before they are denied: for this session, or (global) as the default for sessions without their own",
+		run: async (args) => {
+			const reply = askBridge.timeout(args);
+			if (!reply) return "ℹ️ This agent does not ask for permission, so there is no timeout.";
+			return `${reply.ok ? "" : "❌ "}${reply.message.slice(0, 600)}`;
 		},
 	};
 

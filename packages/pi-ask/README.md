@@ -24,9 +24,9 @@ const answer = await askPerson({
 if (answer?.choice === "all") { /* … */ }
 ```
 
-- It waits for as long as it takes. There is no timeout.
-- `undefined` means nobody can answer (no Console and no terminal), or `signal` cancelled the question. Pass
-  `ctx.signal` so that Stop cancels it. Never treat `undefined` as a yes.
+- It waits for as long as it takes, unless you pass `timeoutMs`.
+- `undefined` means no answer: nobody can answer (no Console and no terminal), `signal` cancelled the question, or the
+  time ran out (`onTimeout` tells you). Pass `ctx.signal` so that Stop cancels it. Never treat `undefined` as a yes.
 - `answer.by` says who answered and where. Names from the Console come from the sign-in.
 - A choice can have a `style` (`approve`, `deny`, `link`), a `reason` (the person may add a text; the value is the hint
   in the empty field) and a `record` (how the chat words it, as in "Arnab *approved once*: …").
@@ -56,6 +56,25 @@ Tested with version 57.0.0. The package has frequent breaking changes, so pin th
    ```
 
 3. Pi loads project settings only for a trusted folder: run `/trust` in the terminal, then restart Pi.
+
+### When nobody answers
+
+A question is denied after **15 minutes**. The agent is told that the user seems to be away, that it should not retry or
+work around it for now, and to ask again later. To run the command after all, tell the agent, and it asks again.
+
+| Command (chat box or terminal) | Effect |
+| --- | --- |
+| `/ask-timeout` | Shows the timeout |
+| `/ask-timeout 30m` | Sets it for this session and its subagents (`1h`, `1h30m`; 1 minute to 24 hours) |
+| `/ask-timeout off` | This session waits until somebody answers |
+| `/ask-timeout default` | This session follows the default again |
+| `/ask-timeout global 30m` | Sets the default for all sessions without their own |
+
+The default is kept in `~/.pi/agent/pi-ask.json` (or `$PI_ASK_CONFIG`) as `{ "permissionTimeout": "15m" }`. A change
+applies from the next question. Each question has its own time, counted from when it was asked.
+
+This does not cover the package's own prompts in the terminal. They have their own setting, `promptTimeoutMs` in the
+package's config (milliseconds; the example sets 15 minutes). Pressing a key in such a prompt stops its clock.
 
 What to know:
 

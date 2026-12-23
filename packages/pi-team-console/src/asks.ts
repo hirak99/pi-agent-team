@@ -15,6 +15,10 @@ export interface AskView {
 	note?: string;
 	source?: string;
 	openedAt: number;
+	/** When it closes by itself, on the agent's clock. */
+	expiresAt?: number;
+	/** Milliseconds left when the hub sent it, because the browser's clock may be wrong. */
+	expiresIn?: number;
 	choices: AskChoiceView[];
 	/** Only the terminal can answer. */
 	terminalOnly?: true;
@@ -34,7 +38,7 @@ export function cleanAsks(raw: unknown): AskView[] {
 	const ids = new Set<string>();
 	for (const entry of raw.slice(0, ASKS_MAX)) {
 		if (!entry || typeof entry !== "object") continue;
-		const { id, detail, note, openedAt, choices } = entry as Record<string, unknown>;
+		const { id, detail, note, openedAt, expiresAt, choices } = entry as Record<string, unknown>;
 		const title = line((entry as { title?: unknown }).title, 200);
 		if (typeof id !== "string" || !/^[\w-]{1,80}$/.test(id) || ids.has(id) || !title) continue;
 		const text = typeof detail === "string" ? detail : "";
@@ -55,6 +59,7 @@ export function cleanAsks(raw: unknown): AskView[] {
 			...(typeof note === "string" && note.trim() ? { note: note.trim().slice(0, 1000) } : {}),
 			...(source ? { source } : {}),
 			openedAt: typeof openedAt === "number" && Number.isFinite(openedAt) ? openedAt : Date.now(),
+			...(typeof expiresAt === "number" && Number.isFinite(expiresAt) ? { expiresAt } : {}),
 			choices: terminalOnly ? [] : views,
 			...(terminalOnly ? { terminalOnly: true as const } : {}),
 		});

@@ -4,10 +4,13 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { announceTerminalPrompt, askPerson, askSlot, recordOutcome, useTerminal, type AskRequest } from "./ask.ts";
+import { announceTerminalPrompt, askPerson, askSlot, recordOutcome, useTerminal, useTimeout, type AskRequest } from "./ask.ts";
+import { configPath, formatTimeout, timeoutControl, type Choice } from "./timeout.ts";
 
 export const LINK_NAME = "ask-person";
 const SOURCE = "pi-permission-system";
+/** Session entry with this session's timeout: `{timeout: 900000}`, `{timeout: null}` (wait forever) or `{timeout: "default"}`. */
+export const TIMEOUT_ENTRY = "pi-ask:timeout";
 const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
 /** Longer than this does not fit a card, and nobody should approve what they cannot see in full. */
 export const DETAIL_MAX = 20_000;
@@ -37,6 +40,16 @@ export function terminalMustAnswer(details: Details): boolean {
 	if (details.accessIntent?.selfProtection) return true;
 	return /^(path|external_directory)(_|$)/.test(details.payload?.request?.surface ?? "") && !details.accessIntent?.delegationLicense;
 }
+
+/** The latest choice saved in this session. */
+export function savedTimeout(entries: ReadonlyArray<{ type?: string; customType?: string; data?: unknown }>): Choice {
+	const saved = entries.filter((entry) => entry.type === "custom" && entry.customType === TIMEOUT_ENTRY).at(-1)?.data as { timeout?: unknown } | undefined;
+	return saved?.timeout === null || (typeof saved?.timeout === "number" && saved.timeout > 0) ? (saved.timeout as Choice) : undefined;
+}
+
+/** What the agent reads when the time ran out. */
+export const unanswered = (ms: number): string =>
+	`Nobody answered within ${formatTimeout(ms)}, so this was denied automatically. The user seems to be away. Do not retry it or work around it for now. Continue with other work, and ask again when the user is back`;
 
 /** `fullCommand` is the whole command the agent ran; the package names only the step that needs approval. */
 export function questionFor(details: Details, fullCommand?: string): Omit<AskRequest, "choices"> {
@@ -69,6 +82,7 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 	let sessionId: string | undefined;
 	let dispose: (() => void) | undefined;
 	let releaseTerminal: (() => void) | undefined;
+	let releaseTimeout: (() => void) | undefined;
 	let ended = new AbortController();
 	/** Prompts the package is showing in the terminal, by its request id. */
 	const prompts = new Map<string, (outcome?: string) => void>();
@@ -88,6 +102,8 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		const question = questionFor(details, commands.get(details.toolCallId ?? ""));
 		if ((question.detail?.length ?? 0) > DETAIL_MAX) return { kind: "defer" };
 		const signal = ctx?.signal ? AbortSignal.any([ctx.signal, ended.signal]) : ended.signal;
+		const timeoutMs = askSlot().timeout?.current() ?? undefined;
+		let expired = false;
 		const answer = await askPerson(
 			{
 				...question,
@@ -98,8 +114,9 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 					...(hasTerminal ? [{ id: "terminal", label: "Use terminal", style: "link" as const, record: "" }] : []),
 				],
 			},
-			{ signal },
+			{ signal, timeoutMs, onTimeout: () => void (expired = true) },
 		);
+		if (expired) return { kind: "deny", reason: unanswered(timeoutMs!) };
 		if (!answer) return signal.aborted ? { kind: "deny", reason: "The question was cancelled" } : { kind: "defer" };
 		if (answer.choice === "approve") return { kind: "allow" };
 		if (answer.choice === "terminal") return { kind: "defer" };
@@ -118,11 +135,28 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		sessionId = context.sessionManager.getSessionId();
 		ended = new AbortController();
 		if (context.hasUI) releaseTerminal = useTerminal(context.ui);
+		releaseTimeout = useTimeout(
+			timeoutControl({
+				path: configPath(),
+				choice: savedTimeout(context.sessionManager.getEntries()),
+				save: (choice) => pi.appendEntry(TIMEOUT_ENTRY, { timeout: choice === undefined ? "default" : choice }),
+				warn: (problem) => ctx?.hasUI && ctx.ui.notify(problem, "warning"),
+			}),
+		);
 		register();
 	});
 	pi.on("before_agent_start", (_event, context) => {
 		ctx = context;
 		register();
+	});
+
+	pi.registerCommand("ask-timeout", {
+		description: "How long permission questions wait before they are denied: 30m, off (wait forever), default, or global 30m; no argument shows it",
+		getArgumentCompletions: (prefix) => ["15m", "30m", "1h", "off", "default", "global"].filter((value) => value.startsWith(prefix.trim().toLowerCase())).map((value) => ({ value, label: value })),
+		handler: async (args, context) => {
+			const result = askSlot().timeout?.apply(args) ?? { ok: false, message: "Not ready yet. Try again in a moment." };
+			context.ui.notify(result.message, result.ok ? "info" : "warning");
+		},
 	});
 
 	// Pi emits this before the permission check. The end event also follows a blocked call.
@@ -151,7 +185,8 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		// Nobody saw a question for these, so the chat would not show why the agent was stopped.
 		const blocked = result === "deny" ? blockedWithoutAsking(resolution, facts.matchedPattern) : undefined;
 		if (blocked && !prompts.has(requestId)) recordOutcome(questionFor({ payload: { request: facts } }), blocked);
-		prompts.get(requestId)?.(result === "allow" ? "approved in the terminal" : "denied in the terminal");
+		const outcome = resolution === "prompt_unanswered" ? "denied automatically, because nobody answered in time" : result === "allow" ? "approved in the terminal" : "denied in the terminal";
+		prompts.get(requestId)?.(outcome);
 		prompts.delete(requestId);
 	});
 
@@ -164,6 +199,8 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		dispose = undefined;
 		releaseTerminal?.();
 		releaseTerminal = undefined;
+		releaseTimeout?.();
+		releaseTimeout = undefined;
 		ctx = undefined;
 		sessionId = undefined;
 	});

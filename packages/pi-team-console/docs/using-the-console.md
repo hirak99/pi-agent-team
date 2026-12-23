@@ -127,6 +127,8 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   records who gave it. You can still type a message, but it is delivered after the answer and never counts as one.
   **Stop** cancels the question without approving it. Only people with `chat` access see a question or can answer it.
   Some can only be answered in the terminal, and say so.
+  A permission question is denied automatically after 15 minutes, and the card counts down. Change that with
+  `/ask-timeout 30m` (this agent), `off`, `default` or `global 30m` (every agent without its own).
 - **Subagent models**: the top status bar and inline `Agent` and
   `SubagentWorkflow` chips show reported models, not requested launch settings.
   The labels appear once the subagent has reported work. Hover or open a chip
@@ -272,7 +274,8 @@ saw. Retry will not forward a message the hub already saved.
 Handled by the bridge and never sent to the model: `/model [list [filter]|<name>]`,
 `/thinking [level]`, `/reload` (queued while busy), `/compact [instructions]`
 (refused while the agent is working, because Pi's compaction would interrupt the
-turn), `/compact-at [250k|off|default|global 250k]` (only for agents with `pi-compact-at`), `/stop` (also cancels a running compaction), `/help`. An unknown
+turn), `/compact-at [250k|off|default|global 250k]` (only for agents with `pi-compact-at`),
+`/ask-timeout [30m|off|default|global 30m]` (only for agents with `pi-ask`), `/stop` (also cancels a running compaction), `/help`. An unknown
 `/command` is rejected. The console trims leading whitespace before checking for
 commands. Paths such as `/home/me/x` are ordinary text. Discord keeps its `!`
 commands.

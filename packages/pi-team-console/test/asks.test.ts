@@ -3,11 +3,13 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot } from "../../pi-ask/src/ask.ts";
+import { ASK_SLOT_KEY, announceTerminalPrompt, askPerson, askSlot, useTimeout } from "../../pi-ask/src/ask.ts";
 import { parseAccess } from "../src/access.ts";
 import { ASK_DETAIL_MAX, cleanAsks } from "../src/asks.ts";
 import { askRecord } from "../src/bridge/asks.ts";
 import piTeamConsole from "../src/bridge/index.ts";
+// @ts-expect-error plain browser module
+import { countdown } from "../web/ask-time.js";
 import type { HubToBridge, HubToBrowser } from "../src/protocol.ts";
 import { KEY, agentOf, agentsMsg, fakeSubscription, fixture, login, openBridge, openBrowser, type Client } from "./helpers.ts";
 
@@ -43,9 +45,12 @@ test("only people who may chat see and answer a question, and only with a valid 
 			await browser.waitFor((m) => m.type === "history");
 		}
 		bridge.send({ type: "status", status: { busy: true, waitingForInput: true } });
-		bridge.send({ type: "asks", asks: [question("q1"), { ...question("q2"), terminalOnly: true }] });
+		bridge.send({ type: "asks", asks: [{ ...question("q1"), expiresAt: Date.now() + 60_000 }, { ...question("q2"), terminalOnly: true }] });
 		const shown = (await arnab.waitFor((m): m is Asks => isAsks(m) && m.asks.length === 2)).asks;
 		assert.equal(shown[0]!.detail, "sudo reboot");
+		assert.equal(shown[0]!.expiresAt, undefined, "the time left, not a clock time");
+		assert.ok(shown[0]!.expiresIn! > 50_000 && shown[0]!.expiresIn! <= 60_000);
+		assert.equal("expiresIn" in shown[1]!, false);
 		await arnab.waitFor((m): m is never => agentsMsg(m) && agentOf(m)?.asks === 2);
 		await johnny.waitFor((m): m is never => agentsMsg(m) && agentOf(m)?.waitingForInput === true);
 		assert.equal(JSON.stringify(johnny.messages).includes("sudo reboot"), false, "a viewer gets no details");
@@ -132,6 +137,20 @@ test("the bridge carries a question to the browser and the answer back, and reco
 		browser.send({ type: "open", agentKey: KEY });
 		await browser.waitFor((m) => m.type === "history");
 		while (askSlot().remotes.size === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+		const ran = async (text: string): Promise<string> => {
+			const next = browser.next((m) => m.type === "message" && m.message.role === "note", "note");
+			browser.send({ type: "send", agentKey: KEY, text });
+			return ((await next) as Extract<HubToBrowser, { type: "message" }>).message.text;
+		};
+		assert.match(await ran("/ask-timeout 30m"), /does not ask for permission/);
+		const typed: string[] = [];
+		const release = useTimeout({ current: () => 1, apply: (text) => (typed.push(text), { ok: text !== "x", message: "Said so." }) });
+		await browser.waitFor((m): m is never => agentsMsg(m) && agentOf(m)?.askTimeout === true);
+		assert.deepEqual([await ran("/ask-timeout global 30m"), await ran("/ask-timeout x")], ["Said so.", "❌ Said so."]);
+		assert.deepEqual(typed, ["global 30m", "x"]);
+		const before = browser.messages.length;
+		release();
+		await browser.next((m) => agentsMsg(m) && agentOf(m)?.askTimeout === undefined);
 		const answer = askPerson(question("x"));
 		const { asks } = (await browser.waitFor((m): m is Asks => isAsks(m) && m.asks.length === 1));
 		await browser.waitFor((m): m is never => agentsMsg(m) && agentOf(m)?.waitingForInput === true && agentOf(m)?.asks === 1);
@@ -142,7 +161,7 @@ test("the bridge carries a question to the browser and the answer back, and reco
 		browser.send({ type: "answerAsk", agentKey: KEY, askId: asks[0]!.id, choice: "deny", reason: "later" });
 		assert.deepEqual(await answer, { choice: "deny", reason: "later", by: { name: "Arnab", via: "console" } });
 		await browser.next((m) => agentsMsg(m) && agentOf(m)?.waitingForInput === undefined);
-		assert.deepEqual(browser.messages.flatMap((m) => (m.type === "message" && m.message.role === "note" ? [m.message.text] : [])), [
+		assert.deepEqual(browser.messages.slice(before).flatMap((m) => (m.type === "message" && m.message.role === "note" ? [m.message.text] : [])), [
 			"⛔ Denied in the terminal: `/srv/.env`", "⛔ Arnab denied: `sudo reboot`\nlater",
 		]);
 		await emit("session_shutdown");
@@ -153,6 +172,12 @@ test("the bridge carries a question to the browser and the answer back, and reco
 		else process.env.PI_TEAM_CONSOLE_DIR = previous;
 		await fx.cleanup();
 	}
+});
+
+test("counts down in minutes, then in seconds", () => {
+	assert.deepEqual([5_400_000, 3_600_000, 900_000, 61_000, 60_000, 400, 0].map((left) => countdown(left, true).text), ["auto-deny in 1 h 30 min", "auto-deny in 1 h", "auto-deny in 15 min", "auto-deny in 2 min", "auto-deny in 60 s", "auto-deny in 1 s", "auto-deny now"]);
+	assert.deepEqual([countdown(61_000, true).soon, countdown(60_000, true).soon], [false, true]);
+	assert.equal(countdown(900_000, false).text, "closes in 15 min");
 });
 
 test("chat records name the person, hide secrets and stay short", () => {

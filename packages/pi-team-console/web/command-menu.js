@@ -6,6 +6,7 @@ export const COMMANDS = [
 	{ name: "/reload", args: "", help: "Reload extensions, skills, and context files" },
 	{ name: "/compact", args: "[instructions]", help: "Compact the conversation to free context (agent must be idle)" },
 	{ name: "/compact-at", args: "[250k|off|default|global 250k]", help: "Show or set the token limit that triggers compaction (this session, or the default with global)", needs: "compactAt" },
+	{ name: "/ask-timeout", args: "[30m|off|default|global 30m]", help: "Show or set how long permission questions wait before they are denied (this session, or the default with global)", needs: "askTimeout" },
 	{ name: "/stop", args: "", help: "Interrupt the agent's current work" },
 	{ name: "/help", args: "", help: "List available commands" },
 ];

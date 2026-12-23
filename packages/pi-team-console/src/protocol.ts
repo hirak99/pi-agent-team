@@ -293,6 +293,8 @@ export interface AgentStatus {
 	compactAt?: number | null;
 	/** True when compactAt is pi-compact-at's default (its config file), not the session's own limit. */
 	compactAtDefault?: boolean;
+	/** The agent asks permission questions and `/ask-timeout` works. */
+	askTimeout?: boolean;
 	jobs?: number;
 	watches?: number;
 	subagents?: number;
@@ -345,6 +347,7 @@ export interface AgentSummary {
 	/** See AgentStatus.compactAt. */
 	compactAt?: number | null;
 	compactAtDefault?: boolean;
+	askTimeout?: boolean;
 	jobs: number;
 	watches: number;
 	subagents: number;

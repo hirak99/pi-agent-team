@@ -1376,6 +1376,7 @@ export class Hub {
 			...(Number.isSafeInteger(status?.contextWindow) && (status?.contextWindow as number) > 0 ? { contextWindow: status?.contextWindow as number } : {}),
 			...(status?.compactAt === null || (Number.isSafeInteger(status?.compactAt) && (status?.compactAt as number) > 0) ? { compactAt: status?.compactAt as number | null } : {}),
 			...(status?.compactAtDefault === true && typeof status?.compactAt === "number" ? { compactAtDefault: true } : {}),
+			...(status?.askTimeout === true ? { askTimeout: true } : {}),
 			jobs: status?.jobs ?? 0,
 			watches: status?.watches ?? 0,
 			subagents: status?.subagents ?? 0,
@@ -1453,7 +1454,12 @@ export class Hub {
 	/** Questions can contain private details, such as a command, so only people who may answer get them. */
 	private sendAsks(browser: BrowserConn, key: string): void {
 		const asks = this.canChat(browser.user.id, key) ? (this.activeAgent(key)?.asks ?? []) : [];
-		this.send(browser.ws, { type: "asks", agentKey: key, asks });
+		const now = Date.now();
+		this.send(browser.ws, {
+			type: "asks",
+			agentKey: key,
+			asks: asks.map(({ expiresAt, ...ask }) => (expiresAt === undefined ? ask : { ...ask, expiresIn: Math.max(0, expiresAt - now) })),
+		});
 	}
 
 	private broadcastAsks(key: string): void {

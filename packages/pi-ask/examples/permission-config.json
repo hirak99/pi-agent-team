@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-permission-system/schemas/permissions.schema.json",
   "authorizerChain": ["ask-person"],
+  "promptTimeoutMs": 900000,
   "permission": {
     "*": "allow",
     "external_directory": "allow",

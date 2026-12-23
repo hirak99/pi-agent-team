@@ -1,6 +1,7 @@
 // An agent's open question, docked above the message box so it cannot scroll away. The agent is stuck until it is answered.
 import { store, send, on, selectedAgent, toast } from "./store.js";
 import { esc, dur } from "./render.js";
+import { countdown } from "./ask-time.js";
 
 const $ = (id) => document.getElementById(id);
 const ANSWER_TIMEOUT_MS = 8000;
@@ -24,7 +25,7 @@ export const openAsks = () => (selectedAgent()?.access === "chat" && selectedAge
 
 export function receiveAsks(message) {
 	if (message.agentKey !== store.selected) return;
-	asks = Array.isArray(message.asks) ? message.asks : [];
+	asks = (Array.isArray(message.asks) ? message.asks : []).map((ask) => (typeof ask.expiresIn === "number" ? { ...ask, deadline: Date.now() + ask.expiresIn } : ask));
 	if (sending && !asks.some((ask) => ask.id === sending.ask)) stopSending();
 	if (reasonFor && !asks.some((ask) => ask.id === reasonFor.ask)) reasonFor = null;
 	renderAsks();
@@ -53,7 +54,7 @@ function card(ask, waiting) {
 		: reason
 			? `${button(ask.choices.find((choice) => choice.id === reason.choice))}<button type="button" class="ask-btn" data-back="1"${off}>Back</button>`
 			: ask.choices.map((choice) => button(choice, choice.reason !== undefined ? `${choice.label}…` : choice.label)).join("");
-	return `<div class="ask-head"><strong id="ask-title">${esc(ask.title)}</strong><span class="ask-age" id="ask-age"></span></div>` +
+	return `<div class="ask-head"><strong id="ask-title">${esc(ask.title)}</strong><span class="ask-age" id="ask-age" aria-live="off"></span></div>` +
 		(ask.detail ? `<pre class="ask-detail" tabindex="0">${esc(visible(ask.detail))}</pre>` : "") +
 		`<div class="ask-note">${[ask.note ? visible(ask.note) : "", ask.source ? `Asked by ${ask.source}` : ""].filter(Boolean).map(esc).join("\n")}</div>` +
 		(ask.terminalOnly ? '<div class="ask-only">This one can only be answered in the terminal.</div>' : "") +
@@ -83,8 +84,16 @@ export function renderAsks() {
 			field.focus({ preventScroll: true });
 		} else if (focused) bar.focus({ preventScroll: true });
 	}
+	showTime(ask);
+}
+
+/** The time left, or how long ago it was asked when it waits forever. */
+function showTime(ask) {
 	const age = dur(new Date(ask.openedAt).toISOString());
-	$("ask-age").textContent = age === "<1m" ? "just now" : `${age} ago`;
+	const { text, soon } = ask.deadline === undefined ? { text: age === "<1m" ? "just now" : `${age} ago`, soon: false } : countdown(ask.deadline - Date.now(), ask.choices.some((choice) => choice.style === "deny"));
+	const label = $("ask-age");
+	if (label.textContent !== text) label.textContent = text;
+	label.classList.toggle("soon", soon);
 }
 
 function answer(ask, choice) {
@@ -127,6 +136,10 @@ export function initAsks(openTerminal) {
 		if (e.target.id === "ask-reason" && reasonFor) reasonFor.text = e.target.value;
 	});
 	on("select", resetAsks);
+	setInterval(() => {
+		const ask = openAsks()[0];
+		if (ask?.deadline !== undefined && $("ask-age")) showTime(ask);
+	}, 1000);
 }
 
 /** The hub refused an answer: let the person try again. */

@@ -6,6 +6,8 @@
 
 import { randomUUID } from "node:crypto";
 
+import { formatTimeout, type TimeoutControl } from "./timeout.ts";
+
 export interface AskChoice {
 	id: string;
 	label: string;
@@ -38,11 +40,13 @@ export interface AskAnswer {
 export interface OpenAsk extends AskRequest {
 	id: string;
 	openedAt: number;
+	/** When it closes by itself if nobody answers. */
+	expiresAt?: number;
 	/** False when the question is already closed or has no such choice. */
 	answer(answer: AskAnswer): boolean;
 }
 
-export type AskEvent = { type: "opened"; ask: OpenAsk } | { type: "closed"; ask: OpenAsk; answer?: AskAnswer; outcome?: string };
+export type AskEvent = { type: "opened"; ask: OpenAsk } | { type: "closed"; ask: OpenAsk; answer?: AskAnswer; outcome?: string } | { type: "settings" };
 
 /** The parts of Pi's `ctx.ui` this uses. */
 export interface AskTerminal {
@@ -58,6 +62,8 @@ export interface AskSlot {
 	remotes: Set<object>;
 	/** The main session's terminal. Subagents have none of their own. */
 	terminal?: AskTerminal;
+	/** How long permission questions wait, for the main session and its subagents. The Console can change it. */
+	timeout?: TimeoutControl;
 	/** Resolves when the terminal has finished with every earlier question. */
 	turn: Promise<void>;
 }
@@ -94,7 +100,7 @@ interface Opened {
 	close(outcome?: string): void;
 }
 
-function open(slot: AskSlot, request: AskRequest): Opened {
+function open(slot: AskSlot, request: AskRequest, timeoutMs?: number): Opened {
 	const closed = new AbortController();
 	let resolve: (answer: AskAnswer | undefined) => void = () => undefined;
 	const answered = new Promise<AskAnswer | undefined>((done) => (resolve = done));
@@ -109,6 +115,7 @@ function open(slot: AskSlot, request: AskRequest): Opened {
 		...request,
 		id: randomUUID(),
 		openedAt: Date.now(),
+		...(timeoutMs ? { expiresAt: Date.now() + timeoutMs } : {}),
 		answer: (answer) => !request.terminalOnly && request.choices.some((choice) => choice.id === answer.choice) && finish(answer),
 	};
 	slot.asks.set(ask.id, ask);
@@ -130,6 +137,8 @@ function nextChange(slot: AskSlot): Promise<void> {
 	});
 }
 
+const refusal = (ask: AskRequest): AskChoice | undefined => ask.choices.find((choice) => choice.style === "deny");
+
 async function showInTerminal(slot: AskSlot, { ask, closed }: Opened): Promise<void> {
 	while (!closed.aborted) {
 		const terminal = slot.terminal;
@@ -146,11 +155,12 @@ async function showInTerminal(slot: AskSlot, { ask, closed }: Opened): Promise<v
 		slot.listeners.add(watch);
 		const signal = AbortSignal.any([closed, interrupted.signal]);
 		try {
-			const title = [ask.title, ask.detail, ask.note].filter(Boolean).join("\n\n");
+			const left = ask.expiresAt === undefined ? "" : `${refusal(ask) ? "Denied" : "Closed"} automatically if nobody answers in ${formatTimeout(ask.expiresAt - Date.now())}.`;
+			const title = [ask.title, ask.detail, ask.note, left].filter(Boolean).join("\n\n");
 			const label = await terminal.select(title, ask.choices.map((choice) => choice.label), { signal });
 			if (signal.aborted) continue;
 			// Esc refuses, if refusing is possible. It never approves.
-			const choice = label === undefined ? ask.choices.find((entry) => entry.style === "deny") : ask.choices.find((entry) => entry.label === label);
+			const choice = label === undefined ? refusal(ask) : ask.choices.find((entry) => entry.label === label);
 			if (!choice) return;
 			let reason: string | undefined;
 			if (choice.reason !== undefined && label !== undefined) {
@@ -172,18 +182,34 @@ export function canAsk(slot = askSlot()): boolean {
 	return slot.remotes.size > 0 || slot.terminal !== undefined;
 }
 
-/** Asks and waits for as long as it takes. Undefined means nobody can answer, or `signal` cancelled the question. */
-export async function askPerson(request: AskRequest, options: { signal?: AbortSignal | undefined } = {}): Promise<AskAnswer | undefined> {
+export interface AskOptions {
+	/** Cancels the question. */
+	signal?: AbortSignal | undefined;
+	/** Closes the question when nobody has answered by then. Without it, the question waits for as long as it takes. */
+	timeoutMs?: number | undefined;
+	/** Called before the question closes because of `timeoutMs`. */
+	onTimeout?: () => void;
+}
+
+/** Asks and waits. Undefined means no answer: nobody can answer, `signal` cancelled the question, or the time ran out. */
+export async function askPerson(request: AskRequest, options: AskOptions = {}): Promise<AskAnswer | undefined> {
 	const slot = askSlot();
 	if (options.signal?.aborted || !canAsk(slot)) return undefined;
-	const opened = open(slot, request);
+	const { timeoutMs } = options;
+	const opened = open(slot, request, timeoutMs);
 	const cancel = (): void => opened.close("cancelled");
 	options.signal?.addEventListener("abort", cancel, { once: true });
+	const expire = (): void => {
+		options.onTimeout?.();
+		opened.close(`${refusal(request) ? "denied" : "closed"} automatically, because nobody answered in ${formatTimeout(timeoutMs!)}`);
+	};
+	const timer = timeoutMs ? setTimeout(expire, timeoutMs) : undefined;
 	// One at a time in the terminal, in the order they were asked.
 	slot.turn = slot.turn.then(() => showInTerminal(slot, opened)).then(() => opened.answered).then(() => undefined);
 	try {
 		return await opened.answered;
 	} finally {
+		clearTimeout(timer);
 		options.signal?.removeEventListener("abort", cancel);
 	}
 }
@@ -197,6 +223,18 @@ export function announceTerminalPrompt(request: Omit<AskRequest, "choices" | "te
 export function recordOutcome(request: Omit<AskRequest, "choices" | "terminalOnly">, outcome: string): void {
 	const ask: OpenAsk = { ...request, choices: [], id: randomUUID(), openedAt: Date.now(), answer: () => false };
 	emit(askSlot(), { type: "closed", ask, outcome });
+}
+
+/** Offers this session's timeout setting to its subagents and the Console. The first session wins, as with the terminal. */
+export function useTimeout(control: TimeoutControl): () => void {
+	const slot = askSlot();
+	slot.timeout ??= control;
+	emit(slot, { type: "settings" });
+	return () => {
+		if (slot.timeout !== control) return;
+		delete slot.timeout;
+		emit(slot, { type: "settings" });
+	};
 }
 
 /** Lets questions use this session's terminal. The first session wins: it is the one a person sees. */
