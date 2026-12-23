@@ -7,8 +7,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
-import { createControlCommands, isControlMessage, runControlMessage } from "pi-discord-remote/extensions/control-commands.ts";
-import type { ControlCommand, ControlEnv } from "pi-discord-remote/extensions/control-commands.ts";
+import { createControlCommands, isControlMessage, runControlMessage } from "@hirak99/pi-discord-remote/extensions/control-commands.ts";
+import type { ControlCommand, ControlEnv } from "@hirak99/pi-discord-remote/extensions/control-commands.ts";
 import { beginSessionTransition, sessionTransitionInProgress } from "pi-agentic-team/src/session-transition.ts";
 
 import { consoleDir, consolePaths } from "../config.ts";

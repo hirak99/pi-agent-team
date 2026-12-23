@@ -2,7 +2,6 @@
   "name": "pi-agentic-team",
   "version": "0.1.0",
   "description": "Filesystem-backed team registration and messaging for Pi agents",
-  "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "keywords": [
@@ -34,6 +33,14 @@
     "node": ">=22"
   },
   "dependencies": {
-    "pi-durable-inbox": "*"
-  }
+    "pi-durable-inbox": "0.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirak99/pi-agent-team.git",
+    "directory": "packages/agentic-team"
+  },
+  "files": [
+    "src"
+  ]
 }

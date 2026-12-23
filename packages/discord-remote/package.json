@@ -1,6 +1,6 @@
 {
-  "name": "pi-discord-remote",
-  "version": "0.2.4",
+  "name": "@hirak99/pi-discord-remote",
+  "version": "0.3.0",
   "type": "module",
   "description": "Control your Pi coding-agent session from Discord — each session gets its own auto-created channel",
   "keywords": [
@@ -10,24 +10,29 @@
     "remote-control"
   ],
   "author": "Chuan Bai",
-  "contributors": ["Arnab"],
+  "contributors": [
+    "Arnab"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/t2o2/pi-discord-remote.git"
+    "url": "git+https://github.com/hirak99/pi-agent-team.git",
+    "directory": "packages/discord-remote"
   },
-  "homepage": "https://github.com/t2o2/pi-discord-remote#readme",
+  "homepage": "https://github.com/hirak99/pi-agent-team/tree/main/packages/discord-remote#readme",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist/",
+    "extensions/",
+    "!extensions/__tests__/",
     "demo.gif"
   ],
   "pi": {
     "extensions": [
       "./extensions/index.ts"
     ],
-    "image": "https://raw.githubusercontent.com/t2o2/pi-discord-remote/main/assets/banner.jpeg"
+    "image": "https://raw.githubusercontent.com/hirak99/pi-agent-team/main/packages/discord-remote/assets/banner.jpeg"
   },
   "scripts": {
     "build": "tsc",
@@ -50,5 +55,8 @@
     "@types/node": "^25.6.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.6"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

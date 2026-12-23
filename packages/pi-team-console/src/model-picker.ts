@@ -1,4 +1,4 @@
-import { THINKING_LEVELS } from "pi-discord-remote/extensions/control-commands.ts";
+import { THINKING_LEVELS } from "@hirak99/pi-discord-remote/extensions/control-commands.ts";
 
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 export interface ModelPreset { ref: string; thinking?: ThinkingLevel }

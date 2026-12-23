@@ -31,7 +31,7 @@
     "mermaid": "13.0.0",
     "openid-client": "^6.9.1",
     "pi-agentic-team": "*",
-    "pi-discord-remote": "*",
+    "@hirak99/pi-discord-remote": "*",
     "web-push": "4.0.0",
     "ws": "^8.18.0"
   },
