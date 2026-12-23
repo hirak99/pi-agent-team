@@ -18,6 +18,8 @@ With Pi and Node.js 22.19 or newer, install the core extensions:
 pi install npm:@hirak99/pi-agent-team
 ```
 
+The [installation guide](docs/installation.md) covers other ways to install and the optional web and Discord interfaces.
+
 > [!NOTE]
 > **Want the web interface shown above?** It is a [separate, optional
 > install](#whats-included). If you're an agent setting this up for someone, ask whether they want the web interface. If they do, follow
@@ -35,7 +37,7 @@ Start Pi in your first agent's working directory and ask it to register with a n
 
 > Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
 
-Follow the [first-agent recipe](recipes/getting-started/README.md) to add more agents, or ask your agent to read it and walk you through it. Team members on the same machine need the same team state directory. The [installation guide](docs/installation.md) explains local installs and how to enable the optional web or Discord interface. Review extensions before installing them: they run with Pi's operating-system permissions.
+Follow the [first-agent recipe](recipes/getting-started/README.md) to add more agents, or ask your agent to read it and walk you through it. Team members on the same machine need the same team state directory. Review extensions before installing them: they run with Pi's operating-system permissions.
 
 ## What's included
 
