@@ -52,14 +52,21 @@ applies from the next question. Each question has its own time, counted from whe
 This does not cover the package's own prompts in the terminal. They have their own setting, `promptTimeoutMs` in the
 package's config (milliseconds; the example sets 15 minutes). Pressing a key in such a prompt stops its clock.
 
-What to know:
+## What needs the terminal
 
-- **Some questions need the terminal.** The package ignores another extension's approval for protected paths (`path`),
-  files outside the project (`external_directory`) and anything that could loosen its checks, such as changing its
-  rules or starting `pi --no-extensions`. The Console says why, with a button to
-  open the terminal. Prefer `allow` or `deny` for paths, so that they do not ask.
+- **Protected paths** (`path`) and **files outside the project** (`external_directory`). The package ignores another
+  extension's approval for these. Prefer `allow` or `deny` rules for paths, so that they do not ask.
+- **Anything that could loosen the checks**, such as changing the rules or starting `pi --no-extensions`.
+- **Approving for the whole session, or saving a rule.** *Use terminal* opens the package's own prompt, which can.
+- **Commands or details over 20,000 characters.**
+- **Every question, if your config lacks the `authorizerChain` line** above.
+
+For a question that only the terminal can answer, the Console still shows it, says why where it can, and has a button to
+open the terminal.
+
+## What to know
+
 - **Blocked by a rule** (`deny`): nobody is asked, and the chat shows what was blocked and by which rule.
-- **Use terminal** opens the package's own prompt, which can also approve for the session or save a rule.
 - **Without the Console**, the package's own prompt is used and nothing changes.
 - **Wrapped commands ask even when everything is allowed**, for example `bash -c '…'`. The package cannot see inside
   them reliably.
