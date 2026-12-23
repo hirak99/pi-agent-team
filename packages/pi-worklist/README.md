@@ -11,8 +11,7 @@ can delegate to a teammate and receive their result. The optional
 If another provider has registered `TaskCreate`, `TaskList`, `TaskGet`,
 `TaskUpdate` or `/tasks` at startup, Worklist warns and stays off. It doesn't
 open its database or deliver notifications. Your existing provider keeps working.
-[Choose which provider to keep](../../docs/installation.md#choose-a-task-provider).
-Switching doesn't import or change `pi-tasks` files.
+The warning says how to choose. Switching doesn't import or change `pi-tasks` files.
 
 ## Try it separately
 

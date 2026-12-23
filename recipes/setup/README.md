@@ -3,8 +3,9 @@
 ## Extensions
 
 Nothing here is required except Agentic Team for teams. The extensions can be
-used without Team Console. For what the Console can display from other plugins,
-see [Companion plugin compatibility](../../docs/plugin-compatibility.md).
+used without Team Console. For plugins from other projects, see
+[Works well with](../../README.md#works-well-with) and
+[what the Console shows for them](../../docs/plugin-compatibility.md).
 
 | Extension | What it gives you | Team Console | Needed? |
 | --- | --- | --- | --- |
@@ -14,10 +15,8 @@ see [Companion plugin compatibility](../../docs/plugin-compatibility.md).
 | **Background Jobs** (`packages/pi-background-jobs`) | Long-running commands as jobs with bounded output | jobs pill and list | recommended |
 | **Compact At** (`packages/pi-compact-at`) | Compact at a token limit you choose, with a default (`/compact-at`) | limit in the context popover and bar, `/compact-at` | optional, inert until set |
 | **Team Console** (`packages/pi-team-console`) | Web UI for all agents: chat, board, status, phone friendly | | optional, recommended |
+| **Ask** (`packages/pi-ask`) | Questions from extensions, such as whether to allow a command | a card to answer from, `/ask-timeout` | optional |
 | **Discord Remote** (`packages/discord-remote`) | The same remote chat over Discord | | optional alternative |
-| [`@tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) | Subagents inside one agent | running subagents list, waiting state | optional, encouraged |
-| [`@tintinweb/pi-tasks`](https://github.com/tintinweb/pi-tasks) | Existing session-based task lists | open tasks and recent completions | legacy alternative to Worklist |
-| [`pi-web-access`](https://www.npmjs.com/package/pi-web-access) | Web search and page fetch tools | not integrated | optional |
 
 Provider-specific extras (subscription usage meters, for example) are recipes, not
 recommendations: see [`../usage-meters`](../usage-meters/README.md).

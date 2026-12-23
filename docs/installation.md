@@ -42,19 +42,9 @@ read each other's tasks. Use separate `PI_WORKLIST_DIR` directories to keep
 unrelated work apart. A package filter like the one above loads only the
 extensions you list.
 
-If `pi-tasks` or another extension already provides a Worklist tool or `/tasks`
-at startup, Worklist warns and stays off. An installed but disabled package
-is not a conflict. To choose a provider, run `pi config` in a terminal
-(`pi config --local` for project overrides):
-
-- **Keep `pi-tasks`:** disable the suite's `packages/pi-worklist/src/index.ts`
-  to stop the warning. Team Console still reads `pi-tasks` session files.
-- **Switch to Worklist:** disable `@tintinweb/pi-tasks` and leave Worklist enabled.
-  Worklist does not import or modify old task files. Note any outstanding work
-  before switching; old task numbers do not identify the same work in Worklist.
-
-Run `/reload` in each affected idle session and check `/tasks`. To switch back,
-reverse the selection and reload. The two providers keep separate stores.
+If `pi-tasks` or another extension already provides the same tools, Worklist
+stays off and warns, and your existing tasks are unchanged. The warning says how
+to choose. We [recommend Worklist](plugin-compatibility.md#pi-tasks-use-worklist-instead).
 
 ## Run the first agent
 

@@ -36,7 +36,7 @@ Start Pi in your first agent's working directory and ask it to register with a n
 
 > Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
 
-Already using `pi-tasks`? Worklist warns and leaves it in charge. Team Console still supports its session files. See [choosing a task provider](docs/installation.md#choose-a-task-provider).
+Already using `pi-tasks`? We recommend [switching to Worklist](docs/plugin-compatibility.md#pi-tasks-use-worklist-instead), which keeps one task list for the whole team.
 
 Follow the [first-agent recipe](recipes/getting-started/README.md) to add more agents, or ask your agent to read it and walk you through it. Team members on the same machine need the same team state directory. The [installation guide](docs/installation.md) explains local installs and how to enable the optional web or Discord interface. Review extensions before installing them: they run with Pi's operating-system permissions.
 
@@ -45,19 +45,32 @@ Follow the [first-agent recipe](recipes/getting-started/README.md) to add more a
 | Extension | Use it to |
 | --- | --- |
 | [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. |
-| [Worklist](packages/pi-worklist/README.md) | Track personal tasks, delegate to teammates, and get notified when dependencies clear. |
+| [Worklist](packages/pi-worklist/README.md) | Keep one task list for the whole team: track your own work, delegate to teammates, and get notified when dependencies clear. |
 | [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. |
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. |
 | [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. |
-| [Ask](packages/pi-ask/README.md) | Lets an extension ask a person a question, answered in the Team Console or the terminal; includes an adapter for `pi-permission-system`. Not loaded by default. |
+| [Ask](packages/pi-ask/README.md) · optional | Let an extension ask you a question, and answer it in the Team Console or the terminal. |
 | [Team Console](packages/pi-team-console/README.md) · optional | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. |
 | [Discord Remote](packages/discord-remote/README.md) · optional | Chat with and steer agents from Discord. |
+
+### Works well with
+
+The extensions here have specific support for these:
+
+| Plugin | Use it to |
+| --- | --- |
+| [pi-subagents](https://github.com/tintinweb/pi-subagents) | Give an agent short-lived helpers for a review or research. The Team Console shows them while they run. |
+| [pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) | Ask you before risky commands. With [Ask](packages/pi-ask/README.md#use-it-with-pi-permission-system), you can answer from the Team Console. |
+
+Most other Pi extensions also work with no extra setup, whether they add tools, skills, commands or model providers, including bridges to other coding agents. For example, I use [pi-web-access](https://www.npmjs.com/package/pi-web-access) for web search. Interactive ones work in the terminal, which you can also open from the Team Console.
+
+All of these are separate projects and are not installed by default. Review them before installing. See [companion plugin compatibility](docs/plugin-compatibility.md) for details.
 
 ## Guides
 
 - [Team policies and guidelines](docs/team-policies.md) — leads, delegation, review, and access boundaries.
 - [Managing token usage](docs/managing-token-usage.md) — model choices, context size, usage meters, and when to notify an agent.
-- [Companion plugin compatibility](docs/plugin-compatibility.md) — subagents, tasks, and terminal prompts.
+- [Companion plugin compatibility](docs/plugin-compatibility.md) — what the Team Console shows for other plugins, and how to answer their prompts.
 - [Recipes](recipes/README.md) — team setup, usage meters, and tools for starting or restoring sessions.
 
 ## Development and licenses
