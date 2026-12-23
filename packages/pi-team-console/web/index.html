@@ -80,6 +80,12 @@
     </div>
     <div class="filters" id="teamchips"></div>
     <div class="filters" id="statuschips"></div>
+    <div class="core-note" id="core-note" hidden>
+      <button type="button" class="core-note-close" id="core-note-close" aria-label="Dismiss">×</button>
+      <strong>Team tools aren't installed</strong>
+      <p>Sessions can chat, but can't form a team or share tasks. Install the core, then /reload.</p>
+      <div class="core-note-cmd"><code id="core-note-command">pi install npm:@hirak99/pi-agent-team</code><button type="button" id="core-note-copy">Copy</button></div>
+    </div>
     <div id="agentlist"></div>
     <div class="all-toggle" id="count"></div>
     <nav class="tasks-nav" id="tasks-nav" aria-label="Tasks">

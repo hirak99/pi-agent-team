@@ -155,6 +155,7 @@ interface LiveAgent {
 	connectedAt: string;
 	ephemeral?: true;
 	scratch?: true;
+	teamTools?: boolean;
 	tmux?: { pane: VerifiedTmuxPane; tmuxPath: string };
 	idleSince?: string;
 	alive: boolean;
@@ -1364,6 +1365,7 @@ export class Hub {
 			...(reg ? { registryId: reg.registryId } : known?.registryId ? { registryId: known.registryId } : {}),
 			state,
 			connected: Boolean(live),
+			...(live?.teamTools !== undefined ? { teamTools: live.teamTools } : {}),
 			...(status?.waitingForInput === true ? { waitingForInput: true } : {}),
 			...(live?.asks.length && this.canChat(user, key) ? { asks: live.asks.length } : {}),
 			...(status?.activity ? { activity: status.activity } : {}),
@@ -1654,6 +1656,7 @@ export class Hub {
 				connectedAt: now,
 				...(message.ephemeral === true ? { ephemeral: true } : {}),
 				...(scratch ? { scratch: true } : {}),
+				...(typeof message.teamTools === "boolean" ? { teamTools: message.teamTools } : {}),
 				...(status.busy ? {} : { idleSince: now }),
 				alive: true,
 				asks: [],

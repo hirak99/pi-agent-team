@@ -147,7 +147,7 @@ export class WorklistView {
 	}
 
 	private open(): DatabaseSync {
-		if (!this.available) throw new WorklistUnavailable("The worklist is not available on this host.");
+		if (!this.available) throw new WorklistUnavailable("The worklist is not available on this host. It comes with the core extensions: pi install npm:@hirak99/pi-agent-team");
 		let db: DatabaseSync | undefined;
 		try {
 			db = new DatabaseSync(this.path, { readOnly: true });

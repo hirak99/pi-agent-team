@@ -698,6 +698,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 				if (!client?.connected) refreshTasks();
 				return currentStatus();
 			},
+			// Tools are registered when extensions load, so this is settled by now.
+			teamTools: pi.getAllTools?.().some((tool) => tool.name === "team_register"),
 			...(interactive ? { ephemeral: true } : {}),
 			...(tmux ? { tmux } : {}),
 			// Child Pi processes can inherit the environment; only the launch ID qualifies.

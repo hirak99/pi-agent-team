@@ -17,6 +17,7 @@ export interface BridgeClientOptions {
 	cwd: string;
 	/** Current full status; sent on every (re)connect so the hub never holds stale state. */
 	status: () => AgentStatus;
+	teamTools?: boolean | undefined;
 	ephemeral?: true;
 	scratch?: true;
 	tmux?: TmuxHint;
@@ -149,6 +150,7 @@ export class BridgeClient {
 					cwd: this.options.cwd,
 					pid: process.pid,
 					status: this.options.status(),
+					...(this.options.teamTools !== undefined ? { teamTools: this.options.teamTools } : {}),
 					...(this.options.ephemeral ? { ephemeral: true, ...(this.options.scratch ? { scratch: true } : {}) } : {}),
 					...(this.options.tmux ? { tmux: this.options.tmux } : {}),
 				} satisfies BridgeToHub),

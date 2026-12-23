@@ -137,6 +137,13 @@ aside { grid-column:1; grid-row:2 / -1; background:var(--panel); border-right:1p
   .layout-edit-row { grid-template-columns:minmax(0,1fr); }
 }
 .filters { display:flex; gap:6px; padding:0 10px 8px; flex-wrap:wrap; }
+.core-note { position:relative; flex:none; margin:0 10px 8px; padding:10px 12px; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; font-size:13px; line-height:1.45; }
+.core-note strong { display:block; padding-right:22px; }
+.core-note p { margin:3px 0 7px; color:var(--muted); }
+.core-note-close { position:absolute; top:2px; right:4px; padding:2px 8px; background:none; border:0; color:var(--muted); font-size:16px; }
+.core-note-cmd { display:flex; gap:6px; align-items:stretch; }
+.core-note-cmd code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--code); font-size:12px; }
+.core-note-cmd button { flex:none; padding:0 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel2); color:var(--text); font-size:12px; }
 .fchip { font-size:11px; padding:2px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--panel2); cursor:pointer; user-select:none; }
 .fchip.on { color:var(--flag); border-color:#6b3d17; background:var(--flag-bg); }
 .fchip.tchip.on { color:var(--accent); border-color:var(--accent); background:var(--accent-bg); }

@@ -5,6 +5,7 @@ import { esc, dur, plainInline } from "./render.js";
 import { modelLabel } from "./model-label.js";
 import { appUrl } from "./paths.js";
 import { groupFilterKey, groupStorageKey, sidebarSections, SidebarGroupExpansion } from "./sidebar-layout.js";
+import { needsCoreNote } from "./core-note.js";
 
 const label = (a) => a.alias || a.name;
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,9 @@ const LEAD_CARD = "[data-group-lead]";
 const groupExpansion = new SidebarGroupExpansion(localStorage);
 const mountPath = appUrl("./").pathname;
 let otherOpen = false;
+const CORE_NOTE_KEY = "pwu-core-note-dismissed";
+// Storage can be unavailable; the note can then be dismissed only until the next load.
+let coreNoteDismissed = (() => { try { return localStorage.getItem(CORE_NOTE_KEY) === "1"; } catch { return false; } })();
 let chipLayoutFrame = 0;
 
 function fitChips(agentlist) {
@@ -165,6 +169,7 @@ export function renderSidebar() {
 		(focusedGroup !== undefined ? toggle ?? lead : lead ?? toggle)?.focus({ preventScroll: true });
 	}
 	$("count").textContent = `${list.length} of ${store.agents.length} agents`;
+	$("core-note").hidden = coreNoteDismissed || !needsCoreNote(store.agents);
 
 	const teams = ["All", ...store.teams, "Unassigned"];
 	$("teamchips").innerHTML = teams
@@ -192,6 +197,21 @@ export function initSidebar() {
 	if (typeof ResizeObserver === "function") new ResizeObserver(refit).observe(agentlist);
 	else window.addEventListener("resize", refit);
 	document.fonts?.addEventListener("loadingdone", refit);
+	$("core-note-close").addEventListener("click", () => {
+		coreNoteDismissed = true;
+		try { localStorage.setItem(CORE_NOTE_KEY, "1"); } catch { /* Dismissed for this load. */ }
+		$("core-note").hidden = true;
+	});
+	const copy = $("core-note-copy");
+	// The clipboard needs HTTPS or localhost.
+	copy.hidden = !navigator.clipboard;
+	copy.addEventListener("click", async () => {
+		try {
+			await navigator.clipboard.writeText($("core-note-command").textContent);
+			copy.textContent = "Copied";
+		} catch { copy.textContent = "Failed"; }
+		setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+	});
 	$("q").addEventListener("input", (e) => {
 		store.filters.q = e.target.value;
 		renderSidebar();

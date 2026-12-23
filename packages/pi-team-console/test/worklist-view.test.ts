@@ -71,7 +71,7 @@ test("signed-out requests are refused and a missing worklist is reported without
 		const cookie = (await login(fx, "arnab")).cookie!;
 		const missing = await get(fx, cookie, "");
 		assert.equal(missing.status, 503);
-		assert.deepEqual(await missing.json(), { error: "The worklist is not available on this host." });
+		assert.deepEqual(await missing.json(), { error: "The worklist is not available on this host. It comes with the core extensions: pi install npm:@hirak99/pi-agent-team" });
 	} finally {
 		await fx.cleanup();
 	}

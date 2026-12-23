@@ -333,6 +333,8 @@ export interface AgentSummary {
 	state: AgentState;
 	/** True while the bridge is connected, i.e. the chat can reach the agent. */
 	connected: boolean;
+	/** Set while connected: whether the session has the team tools of the core extensions. */
+	teamTools?: boolean;
 	/** A live Pi prompt is open, independently of turn or subagent state. */
 	waitingForInput?: true;
 	/** Open questions this viewer can answer. */
@@ -415,6 +417,8 @@ export type BridgeToHub =
 			cwd: string;
 			pid: number;
 			status?: AgentStatus;
+			/** Whether this session has the team tools of the core extensions; older bridges do not say. */
+			teamTools?: boolean;
 			/** This root TUI/RPC session may be shown even before registering. */
 			ephemeral?: true;
 			/** This exact session was launched in a built-in Scratch workspace. */
