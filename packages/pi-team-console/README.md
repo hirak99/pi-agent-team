@@ -132,6 +132,8 @@ grant. To keep seeing them yourself, set `access.users.operator.ephemeral` to
 
 ## Development
 
+See the [changelog](CHANGELOG.md) for what changed in each release.
+
 ```bash
 npm run check --workspace=pi-team-console   # typecheck + tests
 ```

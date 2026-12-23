@@ -333,6 +333,8 @@ liveness checks.
 
 ## Development
 
+See the [changelog](CHANGELOG.md) for what changed in each release.
+
 Requirements: Node.js 22 or later and npm. Tmux is optional and used only for
 pane liveness checks.
 

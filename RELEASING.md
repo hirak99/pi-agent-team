@@ -2,22 +2,28 @@
 
 For maintainers with publish rights. Contributors don't need this.
 
-Each package has its own version. Publish only what changed, in this order:
+Each package has its own version; release only what changed. In publish order:
 
 | Package | Directory |
 |---|---|
-| `pi-durable-inbox` | `packages/durable-inbox` (library) |
-| `pi-output-store` | `packages/pi-output-store` (library) |
+| `pi-durable-inbox` (library) | `packages/durable-inbox` |
+| `pi-output-store` (library) | `packages/pi-output-store` |
 | `pi-agentic-team` | `packages/agentic-team` |
 | `@hirak99/pi-discord-remote` | `packages/discord-remote` |
 | `pi-team-console` | `packages/pi-team-console` |
 | `@hirak99/pi-agent-team` | `.` |
 
-`@hirak99/pi-agent-team` ships the source of Agentic Team, Background Jobs, Compact At, Watch and Worklist, so a change to any of them means releasing it. A change to Agentic Team also means releasing `pi-agentic-team`, which the Console uses.
+The core (`.`) ships the source of `agentic-team`, `pi-background-jobs`, `pi-compact-at`, `pi-watch` and `pi-worklist`, so changes there release the core. Agentic Team changes release `pi-agentic-team` as well.
 
-1. On an up-to-date, clean `main`, run `npm install && npm run build && npm run check`.
-2. Raise `version` in each changed package: the last digit for fixes, the middle one for features or breaking changes.
-3. After raising a middle digit, update the range in the packages that depend on it (`^0.1.0` accepts only 0.1.x). Run `npm install` and commit.
-4. `npm pack` the changed packages and try the tarballs in an empty directory with `pi --no-extensions -e <directory>/node_modules/<name>`.
-5. In a real terminal, `npm publish -w <directory>` (plain `npm publish` for `.`), and approve in the browser. A published version number cannot be reused.
-6. Push, then check with `npm view <name> version`.
+## Steps
+
+1. From a clean, up-to-date `main`: `npm install && npm run build && npm run check`.
+2. Find what changed since the last release, which is the last commit that edited the package's `CHANGELOG.md` (libraries: its `version`): `git log <commit>..HEAD -- <directories>`.
+3. Raise `version` (last digit for fixes, middle for features or breaking changes) and add `## <version> - <date>` to the changelog. After a middle digit, update dependents' `^` ranges and run `npm install`.
+4. `npm pack` and try each tarball with `pi --no-extensions -e <installed directory>`.
+5. Show the maintainer the versions and entries, then commit and push once approved.
+6. `npm publish -w <directory>` (`npm publish` for the core) in a real terminal; the maintainer approves in the browser. Versions can't be reused.
+
+## Changelog entries
+
+Say what a user would notice since the last release, not what each commit did. Upgrade actions go first. Skip internal changes. `npm publish` refuses a version with no entry; the libraries have no changelog.

@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "prepublishOnly": "grep -q \"^## $npm_package_version \" CHANGELOG.md || { echo 'CHANGELOG.md has no entry for this version. See RELEASING.md.'; exit 1; }",
     "build": "npm run build --workspace=@hirak99/pi-discord-remote",
     "check": "npm run check --workspace=pi-output-store && npm run check --workspace=pi-durable-inbox && npm run check --workspace=@hirak99/pi-discord-remote && npm run check --workspace=pi-agentic-team && npm run check --workspace=pi-worklist && npm run check --workspace=pi-watch && npm run check --workspace=pi-background-jobs && npm run check --workspace=pi-compact-at && npm run check --workspace=pi-team-console"
   },
@@ -29,6 +30,7 @@
     "url": "git+https://github.com/hirak99/pi-agent-team.git"
   },
   "files": [
+    "CHANGELOG.md",
     "packages/agentic-team/src",
     "packages/agentic-team/README.md",
     "packages/agentic-team/LICENSE",

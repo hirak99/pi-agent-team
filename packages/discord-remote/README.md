@@ -414,6 +414,10 @@ to Discord or added to the concise model-facing result. Headless sessions skip
 them. Local-path uploads detect common image media types from file bytes, with
 an extension fallback, rather than always labeling files as PNG.
 
+## Changelog
+
+See the [changelog](CHANGELOG.md) for what changed in each release.
+
 ## License
 
 MIT
