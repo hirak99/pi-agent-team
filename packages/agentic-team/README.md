@@ -18,7 +18,7 @@ leads, duties, and when to bring a decision to a person.
 Agentic Team loads by default from the monorepo:
 
 ```bash
-pi install git:github.com/hirak99/pi-agent-team@main
+pi install npm:@hirak99/pi-agent-team
 ```
 
 See [installation](../../docs/installation.md) for a local checkout or to load

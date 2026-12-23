@@ -2,14 +2,13 @@
   "name": "pi-team-console",
   "version": "0.1.0",
   "description": "Team console for Pi agents: a password-protected web interface to chat with, watch and manage a team of agents (live status, reviews, highlights, bookmarks, muting), plus a bridge extension that connects each Pi session to it.",
-  "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "keywords": [
     "pi-package"
   ],
   "bin": {
-    "pi-team-console": "./src/cli.ts"
+    "pi-team-console": "bin/pi-team-console.mjs"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts",
@@ -26,12 +25,13 @@
   },
   "dependencies": {
     "dompurify": "^3.2.0",
+    "jiti": "^2.7.0",
     "katex": "^0.19.1",
     "marked": "^15.0.0",
     "mermaid": "13.0.0",
     "openid-client": "^6.9.1",
-    "pi-agentic-team": "*",
-    "@hirak99/pi-discord-remote": "*",
+    "pi-agentic-team": "^0.1.0",
+    "@hirak99/pi-discord-remote": "^0.3.0",
     "web-push": "4.0.0",
     "ws": "^8.18.0"
   },
@@ -51,6 +51,18 @@
     "typescript": "^5.9.0"
   },
   "engines": {
-    "node": ">=22"
-  }
+    "node": ">=22.19.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirak99/pi-agent-team.git",
+    "directory": "packages/pi-team-console"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "docs",
+    "examples"
+  ]
 }

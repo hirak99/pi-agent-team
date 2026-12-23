@@ -33,7 +33,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "pi-durable-inbox": "0.1.0"
+    "pi-durable-inbox": "^0.1.0"
   },
   "repository": {
     "type": "git",

@@ -3,7 +3,7 @@
 A first agent in five steps. It then becomes your coordinator and can set up the rest.
 
 1. **Install** the extensions (Pi must already work):
-   `pi install git:github.com/hirak99/pi-agent-team@main`
+   `pi install npm:@hirak99/pi-agent-team`
    This loads Agentic Team, Worklist, Watch, Background Jobs and Compact At.
 2. **Pick one root directory for all agents**, e.g. `~/agents/`. Nothing forces agents to live
    there (an agent can join from any directory), but one root keeps them easy to find, clone and back up.

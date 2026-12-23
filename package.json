@@ -46,8 +46,8 @@
     "packages/pi-worklist/LICENSE"
   ],
   "dependencies": {
-    "pi-durable-inbox": "0.1.0",
-    "pi-output-store": "0.1.0"
+    "pi-durable-inbox": "^0.1.0",
+    "pi-output-store": "^0.1.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

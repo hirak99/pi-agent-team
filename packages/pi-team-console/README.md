@@ -17,10 +17,15 @@ files. See [task provider compatibility](../../docs/plugin-compatibility.md).
 
 ## Setup
 
-Use an existing Pi installation, Node.js 22.19 or newer, and a checkout of this
-repository. See [Install and run the extensions](../../docs/installation.md) for
-the suite setup. For your first, personal Console, keep one login and leave
-agent access rules unset. No agent allowlist is needed.
+Use an existing Pi installation and Node.js 22.19 or newer:
+
+```bash
+pi install npm:pi-team-console
+```
+
+For your first, personal Console, keep one login and leave agent access rules
+unset. No agent allowlist is needed. The core extensions are a separate package;
+see [Install and run the extensions](../../docs/installation.md).
 
 **First-operator permissions.** When setting up a Console for its trusted owner
 (including automated setup), explicitly enable all available operator
@@ -30,37 +35,32 @@ operator grants to later accounts by default.
 
 ### 1. Start the hub
 
-From the repository root, run:
-
 ```bash
-npm install
+cd ~/.pi/agent/npm
 ./node_modules/.bin/pi-team-console init --user operator --name 'Console Operator'
 ./node_modules/.bin/pi-team-console serve
 ```
 
 `init` prompts for a password and creates `~/.pi/agent/pi-team-console/config.json`
-(mode `0600`). Open `http://127.0.0.1:8787/` and sign in. Use the local binary
-above, not a bare `npx pi-team-console`: the package is private.
+(mode `0600`). Open `http://127.0.0.1:8787/` and sign in. The `init` command
+accepts `--password-stdin` for scripting. Passwords need at least 10 characters
+and are stored as scrypt hashes.
 
-The `init` command accepts `--password-stdin` for scripting. Passwords need at
-least 10 characters and are stored as scrypt hashes. If you want the command on
-your PATH, use `npm link --workspace=pi-team-console`.
+From a checkout of this repository, run `npm install` there and use the same
+`./node_modules/.bin/pi-team-console` commands from its root.
 
 <a name="2-load-the-bridge-in-pi"></a>
 
 ### 2. Connect your Pi sessions
 
-For a personal setup, add the absolute path to
-`packages/pi-team-console/src/bridge/index.ts` to the existing `extensions`
-array in `~/.pi/agent/settings.json` (create the array if needed; keep the other
-settings). This loads the bridge in new Pi sessions. In an existing **idle**
+`pi install` already loads the bridge in new Pi sessions. In an existing **idle**
 session, run `/reload`, then `/web status` to verify the connection. Leave busy
-sessions alone until they are idle. To try the bridge in just one new session
-instead, run this from the repository root:
+sessions alone until they are idle.
 
-```bash
-pi -e "$PWD/packages/pi-team-console/src/bridge/index.ts"
-```
+With a checkout, add the absolute path to
+`packages/pi-team-console/src/bridge/index.ts` to the `extensions` array in
+`~/.pi/agent/settings.json`, or try it in one session with
+`pi -e "$PWD/packages/pi-team-console/src/bridge/index.ts"`.
 
 With one login and no access rules, you can see all agents in the hub's team
 registry, including offline agents. Connected, unregistered Pi sessions are

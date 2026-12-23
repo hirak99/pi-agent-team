@@ -249,7 +249,8 @@ function isMain(): boolean {
 	}
 }
 
-if (isMain()) {
+/** Runs the command line and exits; used directly and by bin/pi-team-console.mjs. */
+export function main(): void {
 	runCli(process.argv.slice(2), {
 		out: (text) => void process.stdout.write(text),
 		err: (text) => void process.stderr.write(text),
@@ -264,3 +265,5 @@ if (isMain()) {
 		},
 	);
 }
+
+if (isMain()) main();

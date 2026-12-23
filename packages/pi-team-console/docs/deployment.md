@@ -24,6 +24,9 @@ Substitute the absolute paths to Node.js 22.19 or newer and your checkout. If yo
 use a custom config directory, also set `Environment=PI_TEAM_CONSOLE_DIR=/absolute/path/to/config-dir`
 in `[Service]`.
 
+If you installed from npm, replace `--experimental-strip-types` and the
+`src/cli.ts` path below with `/home/you/.pi/agent/npm/node_modules/pi-team-console/bin/pi-team-console.mjs`.
+
 ```ini
 [Unit]
 Description=Pi Team Console hub
@@ -54,7 +57,8 @@ agents or a public tunnel. Agents with the bridge reconnect when the hub returns
 ### macOS LaunchAgent
 
 Save this as `~/Library/LaunchAgents/com.example.pi-team-console.plist`. Replace
-both checkout paths, the path to Node.js 22.19 or newer, and `/Users/you` in both
+both checkout paths (for an npm install, use `bin/pi-team-console.mjs` as above
+and drop `--experimental-strip-types`), the path to Node.js 22.19 or newer, and `/Users/you` in both
 log paths with your actual absolute paths. In the plist, use literal paths,
 not `~` or `$HOME`. If you change the label, update the filename and commands
 below to match. A LaunchAgent runs while you are logged in, not before login.

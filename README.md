@@ -12,16 +12,15 @@ Give an agent a standing role as team lead and a goal to work toward. The lead w
 
 ## Get started
 
-With Pi and Node.js 22.19 or newer, install the default extensions:
+With Pi and Node.js 22.19 or newer, install the core extensions:
 
 ```bash
-pi install git:github.com/hirak99/pi-agent-team@main
+pi install npm:@hirak99/pi-agent-team
 ```
 
 > [!NOTE]
-> **Want the web interface shown above?** The default install does not start
-> the Team Console hub or load its Pi bridge. If you're an agent setting this
-> up for someone, ask whether they want the web interface. If they do, follow
+> **Want the web interface shown above?** It is a [separate, optional
+> install](#whats-included). If you're an agent setting this up for someone, ask whether they want the web interface. If they do, follow
 > the [Team Console setup guide](packages/pi-team-console/README.md#setup).
 > For a personal setup, load the bridge by default for their Pi sessions and
 > start with one Console account and no access rules. Registered agents and
@@ -42,15 +41,15 @@ Follow the [first-agent recipe](recipes/getting-started/README.md) to add more a
 
 ## What's included
 
-| Extension | Use it to |
-| --- | --- |
-| [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. |
-| [Worklist](packages/pi-worklist/README.md) | Keep one task list for the whole team: track your own work, delegate to teammates, and get notified when dependencies clear. |
-| [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. |
-| [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. |
-| [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. |
-| [Team Console](packages/pi-team-console/README.md) · optional | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. |
-| [Discord Remote](packages/discord-remote/README.md) · optional | Chat with and steer agents from Discord. |
+| Extension | Use it to | Install |
+| --- | --- | --- |
+| [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. | Core |
+| [Worklist](packages/pi-worklist/README.md) | Keep one task list for the whole team: track your own work, delegate to teammates, and get notified when dependencies clear. | Core |
+| [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. | Core |
+| [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. | Core |
+| [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. | Core |
+| [Team Console](packages/pi-team-console/README.md) | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. | Optional: `pi install npm:pi-team-console` |
+| [Discord Remote](packages/discord-remote/README.md) | Chat with and steer agents from Discord. | Optional: `pi install npm:@hirak99/pi-discord-remote` |
 
 ### Works well with
 
