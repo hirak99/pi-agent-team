@@ -7,6 +7,12 @@ Background Jobs and Compact At, install the core package:
 pi install npm:@hirak99/pi-agent-team
 ```
 
+To get the latest unreleased changes, install from GitHub instead. `pi update --extensions` then follows `main`:
+
+```bash
+pi install git:github.com/hirak99/pi-agent-team
+```
+
 To work on the code, install from a checkout instead, using its absolute path:
 
 ```bash
@@ -15,7 +21,7 @@ npm install
 pi install /path/to/pi-agent-team
 ```
 
-Use one of the two, not both: the same tools would load twice.
+Use only one of these: otherwise the same tools load twice.
 
 To load only Agentic Team from a checkout, use a resource filter on the package
 in `~/.pi/agent/settings.json` (replace the path, and keep your other settings):
