@@ -1,7 +1,6 @@
 {
   "name": "pi-agent-team",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "module",
   "keywords": [
@@ -22,5 +21,39 @@
       "./packages/pi-watch/src/index.ts",
       "./packages/pi-worklist/src/index.ts"
     ]
+  },
+  "description": "Run a team of Pi agents: messaging, shared tasks, background jobs, watches and compaction control.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirak99/pi-agent-team.git"
+  },
+  "files": [
+    "packages/agentic-team/src",
+    "packages/agentic-team/README.md",
+    "packages/agentic-team/LICENSE",
+    "packages/pi-background-jobs/src",
+    "packages/pi-background-jobs/README.md",
+    "packages/pi-background-jobs/LICENSE",
+    "packages/pi-compact-at/src",
+    "packages/pi-compact-at/README.md",
+    "packages/pi-compact-at/LICENSE",
+    "packages/pi-watch/src",
+    "packages/pi-watch/README.md",
+    "packages/pi-watch/LICENSE",
+    "packages/pi-worklist/src",
+    "packages/pi-worklist/README.md",
+    "packages/pi-worklist/LICENSE"
+  ],
+  "dependencies": {
+    "pi-durable-inbox": "0.1.0",
+    "pi-output-store": "0.1.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

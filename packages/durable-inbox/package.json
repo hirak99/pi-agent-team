@@ -2,7 +2,6 @@
   "name": "pi-durable-inbox",
   "version": "0.1.0",
   "description": "Filesystem-backed durable message store and draft-safe Pi delivery watcher. Library-only: not a Pi extension; consumed by Pi extension packages.",
-  "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -20,5 +19,13 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirak99/pi-agent-team.git",
+    "directory": "packages/durable-inbox"
+  },
+  "files": [
+    "src"
+  ]
 }
