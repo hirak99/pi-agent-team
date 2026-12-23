@@ -1162,12 +1162,12 @@ test("the notification switches are read and changed over an authenticated, same
 		const johnny = (await login(fx, "johnny")).cookie as string;
 		const get = async (cookie?: string) => fetch(`${fx.base}/api/push/prefs`, { headers: cookie ? { Cookie: cookie } : {} });
 		assert.equal((await get()).status, 401);
-		assert.deepEqual(await (await get(arnab)).json(), { prefs: { review: true, reviewMuted: true, highlight: true, highlightMuted: true } });
+		assert.deepEqual(await (await get(arnab)).json(), { prefs: { ask: true, askMuted: true, review: true, reviewMuted: true, highlight: true, highlightMuted: true } });
 
 		assert.equal((await pushPost(fx, "/api/push/prefs", undefined, { highlight: false })).status, 401);
 		assert.equal((await pushPost(fx, "/api/push/prefs", arnab, { highlight: false }, { Origin: "https://evil.example" })).status, 403);
 		const changed = await pushPost(fx, "/api/push/prefs", arnab, { highlight: false, reviewMuted: false });
-		assert.deepEqual(changed.body, { ok: true, prefs: { review: true, reviewMuted: false, highlight: false, highlightMuted: true } });
+		assert.deepEqual(changed.body, { ok: true, prefs: { ask: true, askMuted: true, review: true, reviewMuted: false, highlight: false, highlightMuted: true } });
 		assert.deepEqual((await (await get(arnab)).json()).prefs.highlight, false);
 		assert.deepEqual((await (await get(johnny)).json()).prefs.highlight, true, "Johnny's switches are his own");
 

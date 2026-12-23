@@ -12,6 +12,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { isAliasIdentity, MAX_CONSOLE_ALIAS, TEAM_ALIAS_BATCH, TEAM_ALIAS_PATH, TEAM_ALIAS_REQUEST_BYTES, type ConsoleAlias, type ConsoleReportingLine } from "pi-agentic-team/src/console-alias-protocol.ts";
 
 import { atLeast, DEFAULT_EPHEMERAL, hasAgentAccessRules, levelFor, type AgentRef, type Level } from "../access.ts";
+import { ASK_REASON_MAX, cleanAsks, type AskView } from "../asks.ts";
 import { LoginThrottle, SessionStore, SESSION_TTL_MS, verifyAgainstDummy, verifyPassword } from "../auth.ts";
 import { ConfigError, DEFAULT_SESSION_CONTROLS, sessionProfiles, type ConsoleConfig, type ConsolePaths } from "../config.ts";
 import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
@@ -157,6 +158,8 @@ interface LiveAgent {
 	tmux?: { pane: VerifiedTmuxPane; tmuxPath: string };
 	idleSince?: string;
 	alive: boolean;
+	/** Questions waiting for a person, as last reported. */
+	asks: AskView[];
 }
 
 interface BrowserConn {
@@ -323,6 +326,8 @@ export class Hub {
 	private closingBridges = new Map<string, Promise<void>>();
 	private stopped = false;
 	private stats: StatsRunner;
+	/** Questions already sent as a notification, so a reconnecting agent does not repeat them. */
+	private readonly notifiedAsks = new Set<string>();
 	private push: PushService | undefined;
 	private google: GoogleOAuth | undefined;
 	private teamLayout: TeamLayout | undefined;
@@ -1020,16 +1025,16 @@ export class Hub {
 	 * four switches (review or highlight, from agents they have or have not muted) decide. The push carries no
 	 * message text: just the kind of card and which agent posted it.
 	 */
-	private async notifyCard(key: string, kind: "flag" | "highlight", to: string[]): Promise<void> {
+	private async notifyCard(key: string, kind: "flag" | "highlight" | "ask", to: string[]): Promise<void> {
 		const push = this.push;
 		if (!push) return;
 		const everyone = Object.keys(this.options.config.users);
-		const targets = (to.includes("all") ? everyone : to.filter((id) => everyone.includes(id))).filter((id) => this.canSee(id, key));
+		const targets = (to.includes("all") ? everyone : to.filter((id) => everyone.includes(id))).filter((id) => (kind === "ask" ? this.canChat(id, key) : this.canSee(id, key)));
 		const name = this.store.alias(key) || this.registry.get(key)?.name || this.store.knownAgents()[key]?.name || key.slice(0, 8);
-		const label = kind === "flag" ? "review" : "highlight";
+		const label = kind === "flag" ? "review" : kind;
 		const payload = JSON.stringify({
 			v: 1,
-			title: `${this.options.config.server.name} · ${kind === "flag" ? "Review needed" : "Highlight"}`,
+			title: `${this.options.config.server.name} · ${kind === "flag" ? "Review needed" : kind === "ask" ? "Needs your answer" : "Highlight"}`,
 			body: name,
 			tag: `${label}-${key}`,
 			agentKey: key,
@@ -1360,6 +1365,7 @@ export class Hub {
 			state,
 			connected: Boolean(live),
 			...(status?.waitingForInput === true ? { waitingForInput: true } : {}),
+			...(live?.asks.length && this.canChat(user, key) ? { asks: live.asks.length } : {}),
 			...(status?.activity ? { activity: status.activity } : {}),
 			...(status?.model ? { model: status.model } : {}),
 			...(status?.thinking ? { thinking: status.thinking } : {}),
@@ -1442,6 +1448,34 @@ export class Hub {
 
 	private broadcastToViewers(key: string, message: (browser: BrowserConn) => HubToBrowser): void {
 		for (const browser of this.browsers) if (browser.openKey === key && this.canSee(browser.user.id, key)) this.send(browser.ws, message(browser));
+	}
+
+	/** Questions can contain private details, such as a command, so only people who may answer get them. */
+	private sendAsks(browser: BrowserConn, key: string): void {
+		const asks = this.canChat(browser.user.id, key) ? (this.activeAgent(key)?.asks ?? []) : [];
+		this.send(browser.ws, { type: "asks", agentKey: key, asks });
+	}
+
+	private broadcastAsks(key: string): void {
+		for (const browser of this.browsers) if (browser.openKey === key && this.canSee(browser.user.id, key)) this.sendAsks(browser, key);
+	}
+
+	private answerAsk(browser: BrowserConn, message: Extract<BrowserToHub, { type: "answerAsk" }>, key: string | undefined): void {
+		const fail = (error: string): void => this.send(browser.ws, { type: "error", message: error });
+		if (!key || !this.canSee(browser.user.id, key)) return fail("Unknown agent");
+		if (!this.canChat(browser.user.id, key)) return fail("This agent is read-only for you.");
+		const agent = this.activeAgent(key);
+		if (!agent || agent.ws.readyState !== WebSocket.OPEN) return fail("The agent is not connected. Try again when it is back.");
+		const ask = agent.asks.find((entry) => entry.id === message.askId);
+		if (!ask) {
+			this.sendAsks(browser, key);
+			return fail("This question is already closed.");
+		}
+		const choice = ask.choices.find((entry) => entry.id === message.choice);
+		if (!choice) return fail(ask.terminalOnly ? "This question can only be answered in the terminal." : "That is not one of the choices.");
+		const reason = choice.reason !== undefined && typeof message.reason === "string" ? message.reason.trim() : "";
+		if (reason.length > ASK_REASON_MAX) return fail(`Keep the reason under ${ASK_REASON_MAX} characters.`);
+		this.send(agent.ws, { type: "askAnswer", id: ask.id, choice: choice.id, ...(reason ? { reason } : {}), name: this.options.config.users[browser.user.id]?.displayName ?? browser.user.displayName });
 	}
 
 	private broadcastMarks(key: string): void {
@@ -1561,6 +1595,7 @@ export class Hub {
 				const recorded = owned && this.activeAgent(closedKey) !== undefined;
 				if (owned) {
 					this.live.delete(closedKey);
+					this.broadcastAsks(closedKey);
 					this.terminal.validate();
 					this.store.setDisconnected(closedKey, Date.now());
 					this.scheduleEphemeralExpiry();
@@ -1615,6 +1650,7 @@ export class Hub {
 				...(scratch ? { scratch: true } : {}),
 				...(status.busy ? {} : { idleSince: now }),
 				alive: true,
+				asks: [],
 			};
 			this.live.set(message.sessionId, live);
 			const hint = message.ephemeral === true ? parseTmuxHint(message.tmux) : undefined;
@@ -1641,7 +1677,7 @@ export class Hub {
 			} else this.rememberEphemeral(message.sessionId);
 			this.terminal.validate();
 			this.scheduleEphemeralExpiry();
-			this.send(ws, { type: "welcome", protocol: PROTOCOL_VERSION, ...(this.mermaid ? { capabilities: { mermaid: true } } : {}) });
+			this.send(ws, { type: "welcome", protocol: PROTOCOL_VERSION, capabilities: { asks: true, ...(this.mermaid ? { mermaid: true as const } : {}) } });
 			if (this.startingSession?.key === message.sessionId && message.ephemeral === true && !reg && this.activeAgent(message.sessionId)?.ws === ws) {
 				this.startingSession.ready(true);
 			}
@@ -1666,6 +1702,18 @@ export class Hub {
 				else if (!wasBusy && busy) delete agent.idleSince;
 				if (!busy) agent.status.activity = null;
 				this.scheduleAgents();
+				return undefined;
+			}
+			case "asks": {
+				const before = new Set(agent.asks.map((ask) => ask.id));
+				agent.asks = cleanAsks(message.asks);
+				this.broadcastAsks(key);
+				this.scheduleAgents();
+				if (agent.asks.some((ask) => !before.has(ask.id) && !this.notifiedAsks.has(ask.id))) {
+					for (const ask of agent.asks) this.notifiedAsks.add(ask.id);
+					for (const id of this.notifiedAsks) if (this.notifiedAsks.size > 500) this.notifiedAsks.delete(id);
+					this.notifyCard(key, "ask", ["all"]).catch((error) => console.error("[pi-team-console] push failed:", error));
+				}
 				return undefined;
 			}
 			case "reloadAgentResult": {
@@ -2465,6 +2513,7 @@ export class Hub {
 				const { messages, hasMore } = await this.store.tail(key, INITIAL_HISTORY_PAGE);
 				if (!this.browserAuthenticated(browser) || browser.openKey !== key || !this.canSee(user.id, key)) return;
 				this.send(browser.ws, { type: "history", agentKey: key, messages, marks: this.store.marksFor(key, user.id), hasMore });
+				this.sendAsks(browser, key);
 				return;
 			}
 			case "older": {
@@ -2492,6 +2541,9 @@ export class Hub {
 				this.send(browser.ws, { type: "history", agentKey: key, messages: window.messages, marks: this.store.marksFor(key, user.id), hasMore: window.hasMore, hasNewer: window.hasNewer, around: message.messageId });
 				return;
 			}
+			case "answerAsk":
+				this.answerAsk(browser, message, keyOf(message.agentKey));
+				return;
 			case "send":
 			case "sendStatus":
 				await this.queueBrowserSend(browser, message);

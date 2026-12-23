@@ -1,6 +1,7 @@
 // Composer: textarea, send/stop, quote-reply chip, slash-command menu.
 import { store, send, on, selectedAgent, toast } from "./store.js";
 import { esc } from "./render.js";
+import { openAsks } from "./asks.js";
 import { goLatest, setStick } from "./feed.js";
 import { matchCommands } from "./command-menu.js";
 
@@ -11,6 +12,7 @@ let menuIndex = 0;
 const drafts = new Map(); // agentKey -> unsent text and reply metadata
 const pending = new Map(); // in this tab only; never auto-resend a prompt
 const notices = new Map();
+const AFTER_ANSWER = "Sent. The agent gets it after the question above is answered.";
 const ACK_TIMEOUT_MS = 8000;
 const RETRY_WINDOW_MS = 15 * 60_000;
 let draftOwner = null;
@@ -86,6 +88,7 @@ export function receiveSendResult(result) {
 				else setStick(true);
 			}
 			if (result.notForwarded) notices.set(result.agentKey, "Saved in chat, but not forwarded to Pi.");
+			else if (store.selected === result.agentKey && openAsks().length && !entry.message.text.startsWith("/")) notices.set(result.agentKey, AFTER_ANSWER);
 			else if (entry.phase !== "sending") notices.set(result.agentKey, "Saved in chat. Receipt by Pi is not confirmed here.");
 		} else notices.set(result.agentKey, result.error || "Message rejected. Your draft is still here.");
 	} else {
@@ -148,6 +151,8 @@ export function renderComposer() {
 	const readOnly = agent?.access === "view";
 	const entry = pending.get(agent?.key);
 	const off = !agent || !agent.connected || readOnly;
+	const asking = openAsks().length > 0;
+	if (!asking && notices.get(agent?.key) === AFTER_ANSWER) notices.delete(agent.key);
 	const inFlight = entry?.phase === "sending" || entry?.phase === "checking";
 	const expired = !!entry && !!clock && serverNow() - entry.issued >= RETRY_WINDOW_MS;
 	const status = $("send-status");
@@ -174,7 +179,7 @@ export function renderComposer() {
 	$("stop").dataset.busy = String(busy);
 	$("stop").setAttribute("aria-disabled", String(!busy));
 	$("stop").title = off ? "Agent is offline" : busy ? "Interrupt the agent (or type /stop)" : agent?.state === "waiting" ? "Nothing to stop: only subagents are running (or type /stop)" : "Nothing to stop (or type /stop)";
-	input.placeholder = readOnly ? "Read-only: you can view this agent but not message it." : !agent ? "Select an agent to start chatting…" : !clock ? "Not connected — you can still write a draft." : off ? "Agent is offline — you can still write a draft." : "Message the agent…";
+	input.placeholder = readOnly ? "Read-only: you can view this agent but not message it." : !agent ? "Select an agent to start chatting…" : !clock ? "Not connected — you can still write a draft." : off ? "Agent is offline — you can still write a draft." : asking ? "Message (delivered after you answer above)" : "Message the agent…";
 	renderQuote();
 }
 

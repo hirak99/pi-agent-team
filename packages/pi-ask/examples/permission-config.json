@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-permission-system/schemas/permissions.schema.json",
+  "authorizerChain": ["ask-person"],
+  "permission": {
+    "*": "allow",
+    "external_directory": "allow",
+    "path": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      "*/.ssh/*": "deny",
+      "*.ask-demo": "ask"
+    },
+    "bash": {
+      "*": "allow",
+      "touch ask-demo*": "ask",
+      "sudo *": "ask",
+      "rm -*": "ask",
+      "kill *": "ask",
+      "pkill *": "ask",
+      "git reset --hard*": "ask",
+      "git clean *": "ask",
+      "systemctl * restart *": "ask",
+      "systemctl restart *": "ask",
+      "touch deny-demo*": "deny"
+    }
+  }
+}

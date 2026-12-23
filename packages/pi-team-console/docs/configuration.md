@@ -416,7 +416,7 @@ for device setup and per-user switches.
   (Mozilla for Firefox, Google for Chrome, Apple for Safari). It only posts to those
   services: a subscription pointing anywhere else is refused.
 - `state/push.json` (owner-only) holds the hub's push key pair, each person's
-  subscriptions and their four switches. Keep the key pair: deleting it makes every device subscribe again.
+  subscriptions and their switches. Keep the key pair: deleting it makes every device subscribe again.
 - `push.subject` in `config.json` identifies this server to the push services (sent
   with every push). It defaults to a placeholder; set a real contact if a service
   complains: `"push": { "subject": "mailto:ops@your-team.example" }`.

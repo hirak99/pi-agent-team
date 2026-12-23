@@ -9,6 +9,7 @@
  * changes here additive.
  */
 
+import type { AskView } from "./asks.ts";
 import type { ModelOption, ModelPreset } from "./model-picker.ts";
 import type { TmuxHint } from "./tmux.ts";
 
@@ -332,6 +333,8 @@ export interface AgentSummary {
 	connected: boolean;
 	/** A live Pi prompt is open, independently of turn or subagent state. */
 	waitingForInput?: true;
+	/** Open questions this viewer can answer. */
+	asks?: number;
 	activity?: string;
 	model?: string;
 	thinking?: string;
@@ -423,6 +426,8 @@ export type BridgeToHub =
 	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
+	/** Every open question, whenever one opens or closes and on each connection. */
+	| { type: "asks"; asks: AskView[] }
 	/** web_list_users. Answered by `usersResult`. */
 	| { type: "listUsers"; requestId: string }
 	| {
@@ -449,7 +454,9 @@ export type HubToBridge =
 	| ReloadAgent
 	| { type: "sessionClose"; requestId: string; expiresAt: number }
 	| PromptFromWeb
-	| { type: "welcome"; protocol: number; capabilities?: { mermaid?: true } }
+	| { type: "welcome"; protocol: number; capabilities?: { mermaid?: true; asks?: true } }
+	/** A signed-in person answered a question. The hub checked who they are. */
+	| { type: "askAnswer"; id: string; choice: string; reason?: string; name: string }
 	| { type: "error"; message: string }
 	| { type: "flagResult"; requestId: string; ok: boolean; error?: string }
 	| { type: "usersResult"; requestId: string; users: Array<{ id: string; displayName: string }> };
@@ -580,6 +587,8 @@ export type HubToBrowser =
 	| { type: "message"; agentKey: string; message: ChatMessage }
 	| { type: "sendResult"; agentKey: string; requestId: string; status: "saved" | "missing" | "rejected" | "unknown"; error?: string; notForwarded?: true }
 	| { type: "marks"; agentKey: string; marks: Mark[] }
+	/** Open questions of the agent this browser has open, for people who may answer them. */
+	| { type: "asks"; agentKey: string; asks: AskView[] }
 	| { type: "error"; message: string };
 
 export type BrowserToHub =
@@ -610,6 +619,7 @@ export type BrowserToHub =
 	  }
 	| { type: "mark"; agentKey: string; messageId: string; kind: "bookmark" | "highlight"; on: boolean }
 	| { type: "clearMark"; markId: string }
+	| { type: "answerAsk"; agentKey: string; askId: string; choice: string; reason?: string }
 	| { type: "pin"; agentKey: string; on: boolean }
 	| { type: "mute"; agentKey: string; on: boolean }
 	| { type: "alias"; agentKey: string; alias: string }

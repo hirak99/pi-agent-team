@@ -49,6 +49,7 @@ Follow the [first-agent recipe](recipes/getting-started/README.md) to add more a
 | [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. |
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. |
 | [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. |
+| [Ask](packages/pi-ask/README.md) | Lets an extension ask a person a question, answered in the Team Console or the terminal; includes an adapter for `pi-permission-system`. Not loaded by default. |
 | [Team Console](packages/pi-team-console/README.md) · optional | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. |
 | [Discord Remote](packages/discord-remote/README.md) · optional | Chat with and steer agents from Discord. |
 

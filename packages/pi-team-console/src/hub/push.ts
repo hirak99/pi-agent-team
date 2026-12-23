@@ -9,10 +9,10 @@ export const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", "fcm.googleapis
 export const MAX_SUBSCRIPTIONS_PER_USER = 5;
 
 /** What a person can be notified about: a card kind, from agents they have or have not muted. */
-export const PUSH_CATEGORIES = ["review", "reviewMuted", "highlight", "highlightMuted"] as const;
+export const PUSH_CATEGORIES = ["ask", "askMuted", "review", "reviewMuted", "highlight", "highlightMuted"] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 export type PushPrefs = Record<PushCategory, boolean>;
-export const DEFAULT_PUSH_PREFS: PushPrefs = { review: true, reviewMuted: true, highlight: true, highlightMuted: true };
+export const DEFAULT_PUSH_PREFS: PushPrefs = { ask: true, askMuted: true, review: true, reviewMuted: true, highlight: true, highlightMuted: true };
 const SEND_TIMEOUT_MS = 10_000;
 const PUSH_TTL_SECONDS = 12 * 3600;
 

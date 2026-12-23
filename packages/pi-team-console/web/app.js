@@ -1,11 +1,12 @@
 // Entry point: login, WebSocket lifecycle, protocol message handling, header and status bar.
-import { store, on, send, setSocket, selectAgent, selectedAgent, agentLabel, toast, setMarks, mergeMarks, noteAuthors } from "./store.js";
+import { store, on, send, setSocket, selectAgent, selectedAgent, agentLabel, needsYou, toast, setMarks, mergeMarks, noteAuthors } from "./store.js";
 import { esc, dur } from "./render.js";
 import { initSidebar, onSidebarRender, renderSidebar, revealSidebarSelection } from "./sidebar.js";
 import { createViewSwitcher } from "./view-switcher.js";
 import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead } from "./feed.js";
 import { initBoard, renderBoard, renderTabs, switchView } from "./board.js";
 import { checkComposerSends, composerConnection, composerUser, initComposer, receiveSendResult, renderComposer } from "./composer.js";
+import { askFailed, initAsks, receiveAsks, renderAsks, resetAsks } from "./asks.js";
 import { initViewport } from "./viewport.js";
 import { initReading } from "./reading.js";
 import { initPush, syncPush, pushOffForSignOut, renderPushPrefs } from "./push.js";
@@ -107,7 +108,7 @@ function renderStatus() {
 	const pills = [];
 	const context = [];
 	if (a) {
-		if (a.waitingForInput) pills.push(`<span class="pill waiting" title="Respond in the Pi session">◌ ${esc(inputWaitText(a))}</span>`);
+		if (a.waitingForInput) pills.push(`<span class="pill waiting" title="${a.asks > 0 ? "Answer above the message box" : "Respond in the Pi session"}">◌ ${esc(inputWaitText(a))}</span>`);
 		else if (a.state === "busy") pills.push(`<span class="pill busy">● Working${a.activity ? ` · ${esc(a.activity)}` : ""}</span>`);
 		else if (a.state === "waiting") pills.push(runPill(a, "subagents", "waiting", `◌ ${waitingText(a).replace(/^waiting/, "Waiting")}`));
 		else if (a.state === "idle") pills.push(`<span class="pill idle">● Idle${a.idleSince ? ` · ${esc(dur(a.idleSince))}` : ""}</span>`);
@@ -138,7 +139,7 @@ function renderStatus() {
 }
 
 function renderTitle() {
-	const flags = store.agents.reduce((n, a) => n + (a.flags > 0 ? 1 : 0), 0);
+	const flags = store.agents.reduce((n, a) => n + (needsYou(a) ? 1 : 0), 0);
 	document.title = flags ? `(${flags}) ${BASE_TITLE}` : BASE_TITLE;
 }
 
@@ -262,6 +263,7 @@ function handle(m) {
 			renderSidebar();
 			renderChatHeader();
 			renderStatus();
+			renderAsks();
 			renderComposer();
 			renderTitle();
 			if (before !== agentLabel(selectedAgent())) renderFeed("keep");
@@ -320,6 +322,10 @@ function handle(m) {
 			renderFeed("keep");
 			break;
 		}
+		case "asks":
+			receiveAsks(m);
+			renderComposer();
+			break;
 		case "marks":
 			if (m.agentKey !== store.selected) break;
 			setMarks(m.marks);
@@ -327,6 +333,7 @@ function handle(m) {
 			renderBoard();
 			break;
 		case "error":
+			askFailed();
 			onJumpFailed();
 			toast(m.message);
 			break;
@@ -375,6 +382,7 @@ function connect() {
 		layoutEditor.disconnected();
 		renderStatus();
 		$("banner").hidden = false;
+		resetAsks();
 		composerConnection(null);
 		// A failed upgrade is usually an expired session: check before retrying blindly.
 		const res = await fetch(appUrl("api/me")).catch(() => null);
@@ -519,6 +527,7 @@ function wire() {
 	initFeed();
 	initBoard();
 	initComposer();
+	initAsks(() => switchView("terminal"));
 	initViewport();
 	initReading();
 	initRunning(renderStatus);

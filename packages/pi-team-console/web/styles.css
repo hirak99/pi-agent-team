@@ -2,7 +2,7 @@
   --bg:#0f1218; --panel:#161b24; --panel2:#1c2230; --line:#262e3d; --text:#e6e9ef; --muted:#8b95a7;
   --accent:#6ea8fe; --accent-bg:#1d3557; --ok:#4ade80; --busy:#fbbf24; --off:#5b6475; --err:#f87171;
   --waiting:var(--busy); --ring:rgba(251,191,36,.45);
-  --flag:#fb923c; --flag-bg:#3a2412; --star:#facc15; --star-bg:#33300f; --mark:#c084fc;
+  --flag:#fb923c; --flag-bg:#3a2412; --ask-bg:#231f12; --star:#facc15; --star-bg:#33300f; --mark:#c084fc;
   --user-a:#2b3a55; --user-b:#3b2f4d; --user-c:#27423a; --user-d:#4a3a2a; --code:#0b0e14;
 }
 * { box-sizing:border-box; }
@@ -216,12 +216,13 @@ aside { grid-column:1; grid-row:2 / -1; background:var(--panel); border-right:1p
 .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:var(--panel2); color:var(--muted); border:1px solid var(--line); white-space:nowrap; }
 .chip.flag { color:var(--flag); background:var(--flag-bg); border-color:#6b3d17; font-weight:700; }
 .chip.star { color:var(--star); }
+.chip.ask { color:var(--waiting); background:var(--ask-bg); border-color:#6b5512; font-weight:700; }
 .all-toggle { padding:10px 14px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); margin-top:auto; }
 
 /* main chat */
-main > :nth-child(1) { grid-row:1; } main > :nth-child(2) { grid-row:2; } main > :nth-child(3) { grid-row:3; }
+main > :nth-child(1) { grid-row:1; } main > :nth-child(2) { grid-row:2; } main > :nth-child(3) { grid-row:3; } main > :nth-child(4) { grid-row:4; }
 /* One column that may shrink: an implicit `auto` column would grow to the widest unbreakable line (a long quote title) and widen the page on a phone. */
-main { grid-column:2; grid-row:4; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto auto; min-width:0; min-height:0; position:relative; }
+main { grid-column:2; grid-row:4; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto auto auto; min-width:0; min-height:0; position:relative; }
 /* The agent bar and the (narrow-screen) tabs span the chat and the board. */
 .agentbar { grid-column:2 / -1; grid-row:2; min-width:0; }
 .statuswrap { min-width:0; }
@@ -469,6 +470,27 @@ figcaption { font-size:13px; color:var(--muted); margin-top:4px; }
 .lightbox { position:fixed; inset:0; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:100; cursor:zoom-out; padding:16px; }
 .lightbox img { max-width:100%; max-height:100%; border-radius:6px; background:var(--code); }
 
+/* An open question, docked above the message box. It scrolls inside itself, so the message box always stays reachable. */
+.askbar { margin:0 20px 10px; padding:12px; border:1px solid #8a6d1b; border-radius:12px; background:var(--ask-bg); font-size:14px; display:grid; gap:9px; grid-template-columns:minmax(0,1fr); max-height:min(46vh, 460px); overflow-y:auto; overscroll-behavior:contain; outline:none; }
+.askbar[hidden] { display:none; }
+.ask-head { display:flex; gap:10px; align-items:baseline; color:var(--waiting); }
+.ask-head strong { min-width:0; overflow-wrap:anywhere; }
+.ask-age { margin-left:auto; flex:none; font-size:12.5px; color:var(--muted); }
+.ask-detail { margin:0; padding:9px 11px; max-height:22vh; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--code); font-size:12.5px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ask-note { font-size:12.5px; color:var(--muted); white-space:pre-line; overflow-wrap:anywhere; }
+.ask-note:empty { display:none; }
+.ask-only { font-size:13.5px; }
+.ask-more { font-size:12.5px; color:var(--muted); }
+.askbar textarea { width:100%; box-sizing:border-box; padding:9px 11px; border-radius:9px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font:inherit; resize:vertical; }
+.ask-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+.ask-buttons.list { display:grid; }
+.ask-btn { min-height:40px; padding:8px 16px; border-radius:9px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font:inherit; font-weight:600; cursor:pointer; }
+.ask-buttons.list .ask-btn { text-align:left; font-weight:500; }
+.ask-btn:hover { border-color:var(--accent); }
+.ask-btn:disabled { opacity:.55; cursor:default; }
+.ask-btn.approve { background:#1b5e37; border-color:#2b8a52; color:#fff; }
+.ask-btn.deny { border-color:#8a3b3b; color:#fca5a5; }
+.ask-btn.link { margin-left:auto; border-color:transparent; background:none; color:var(--accent); font-weight:500; padding-inline:6px; }
 .composer { border-top:1px solid var(--line); background:var(--panel); padding:10px 20px 6px; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; position:relative; }
 .qchip { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; font-size:13px; background:rgba(192,132,252,.12); border:1px solid #5b3f7a; border-radius:8px; padding:4px 10px; color:var(--muted); }
 .qchip b { color:var(--mark); } .qchip .ttl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:4em; flex:1 1 0; }
@@ -553,7 +575,8 @@ kbd { background:var(--panel2); border:1px solid var(--line); border-radius:4px;
   #model-search, .model-picker select { font-size:16px; }
   .model-picker button { min-height:36px; }
   .tools { margin-left:0; } .msg { grid-template-columns:28px minmax(0,1fr); gap:8px; }
-  .composer textarea { font-size:16px; }
+  .composer textarea, .askbar textarea { font-size:16px; }
+  .askbar { margin-inline:12px; } .ask-btn { padding-inline:12px; } .ask-btn.link { padding-inline:4px; }
   /* Send is an icon, and Stop (an icon too) only shows while the agent is busy. */
   button.send .lbl, button.stop .lbl { display:none; }
   button.send .ico { display:inline; font-size:18px; }

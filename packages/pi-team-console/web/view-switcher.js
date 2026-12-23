@@ -7,7 +7,7 @@ const VIEWS = { agents: "Agents", tasks: "Tasks" };
 export function attentionOf(agents) {
 	let needs = 0, unread = 0;
 	for (const agent of agents) {
-		if (agent.flags > 0) needs += 1;
+		if (agent.flags > 0 || agent.asks > 0) needs += 1;
 		else if (agent.unread > 0 && !agent.muted) unread += 1;
 	}
 	if (needs) return { level: "needs", count: needs, text: needs === 1 ? "1 needs you" : `${needs} need you` };

@@ -21,6 +21,7 @@ export interface BridgeClientOptions {
 	scratch?: true;
 	tmux?: TmuxHint;
 	onPrompt: (prompt: PromptFromWeb) => void;
+	onAskAnswer?: (answer: Extract<HubToBridge, { type: "askAnswer" }>) => void;
 	onModelRequest?: (request: ModelRequest) => void;
 	onSessionClose?: (requestId: string, expiresAt: number, current: () => boolean) => void;
 	onReloadAgent?: (request: ReloadAgent, current: () => boolean) => void;
@@ -39,6 +40,7 @@ export class BridgeClient {
 	private ws: WebSocket | undefined;
 	private ready = false;
 	private mermaid = false;
+	private asks = false;
 	private stopped = true;
 	private attempt = 0;
 	private timer: NodeJS.Timeout | undefined;
@@ -55,6 +57,11 @@ export class BridgeClient {
 
 	get supportsMermaid(): boolean {
 		return this.ready && this.ws?.readyState === WebSocket.OPEN && this.mermaid;
+	}
+
+	/** The hub can show questions to people. */
+	get supportsAsks(): boolean {
+		return this.ready && this.asks;
 	}
 
 	start(): void {
@@ -84,7 +91,7 @@ export class BridgeClient {
 			this.ws.send(JSON.stringify(message));
 			return;
 		}
-		if (message.type === "status" || message.type === "hello" || message.type === "modelCatalogResult" || message.type === "modelApplyResult" || message.type === "sessionCloseResult" || message.type === "reloadAgentResult") return;
+		if (message.type === "status" || message.type === "asks" || message.type === "hello" || message.type === "modelCatalogResult" || message.type === "modelApplyResult" || message.type === "sessionCloseResult" || message.type === "reloadAgentResult") return;
 		this.outbox.push(message);
 		if (this.outbox.length > MAX_OUTBOX) this.outbox.shift();
 	}
@@ -156,12 +163,15 @@ export class BridgeClient {
 			}
 			if (message.type === "welcome") {
 				this.mermaid = message.capabilities?.mermaid === true;
+				this.asks = message.capabilities?.asks === true;
 				this.attempt = 0;
 				this.setReady(true);
 				const queued = this.outbox.splice(0);
 				for (const item of queued) ws.send(JSON.stringify(item));
 			} else if (message.type === "prompt") {
 				this.options.onPrompt(message);
+			} else if (message.type === "askAnswer") {
+				this.options.onAskAnswer?.(message);
 			} else if (message.type === "modelCatalog" || message.type === "modelApply") {
 				this.options.onModelRequest?.(message);
 			} else if (message.type === "sessionClose") {

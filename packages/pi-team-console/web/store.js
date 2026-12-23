@@ -62,6 +62,8 @@ export function send(msg) {
 }
 
 export const selectedAgent = () => store.agents.find((a) => a.key === store.selected);
+/** An open review or a question only a person can answer. */
+export const needsYou = (a) => a.flags > 0 || a.asks > 0;
 export const agentLabel = (a) => (a ? a.alias || a.name : "");
 
 export function toast(text) {

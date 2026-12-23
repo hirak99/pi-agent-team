@@ -1,0 +1,157 @@
+// Sends pi-permission-system's questions through pi-ask, so they can be answered in the Team Console.
+// Everything specific to that package is in this file. It has no effect until the package's config names
+// the link: "authorizerChain": ["ask-person"].
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+
+import { announceTerminalPrompt, askPerson, askSlot, useTerminal, type AskRequest } from "./ask.ts";
+
+export const LINK_NAME = "ask-person";
+const SOURCE = "pi-permission-system";
+const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
+/** Longer than this does not fit a card, and nobody should approve what they cannot see in full. */
+export const DETAIL_MAX = 20_000;
+
+// The parts of the package's types this reads (57.0.0).
+interface Facts {
+	surface?: string;
+	toolName?: string | null;
+	value?: string;
+	matchedPattern?: string | null;
+	executedUnit?: string | null;
+	requester?: { agentName?: string | null; forwarded?: boolean };
+}
+export interface Details {
+	toolCallId?: string;
+	command?: string;
+	payload?: { kind?: string; request?: Facts; evidence?: ReadonlyArray<{ label: string; text: string; detail?: string | null }> };
+	accessIntent?: { selfProtection?: string; delegationLicense?: string };
+}
+type Verdict = { kind: "allow" } | { kind: "deny"; reason?: string } | { kind: "defer" };
+interface Service {
+	registerAuthorizer(name: string, authorize: (details: Details) => Promise<Verdict>): () => void;
+}
+
+/** The package ignores another extension's approval for these, so asking would only waste the person's answer. */
+export function terminalMustAnswer(details: Details): boolean {
+	if (details.accessIntent?.selfProtection) return true;
+	return /^(path|external_directory)(_|$)/.test(details.payload?.request?.surface ?? "") && !details.accessIntent?.delegationLicense;
+}
+
+/** `fullCommand` is the whole command the agent ran; the package names only the step that needs approval. */
+export function questionFor(details: Details, fullCommand?: string): Omit<AskRequest, "choices"> {
+	const { kind, request: facts = {}, evidence = [] } = details.payload ?? {};
+	const value = facts.value ?? "";
+	const agent = facts.requester?.agentName;
+	const notes = [facts.matchedPattern ? `Rule: ${facts.matchedPattern}` : "", agent ? `Agent: ${agent}` : ""];
+	if (facts.surface === "bash" || kind === "bash") {
+		const command = fullCommand ?? details.command ?? value;
+		// Name the step that needs approval when it is only part of the command.
+		if (value && value.trim() !== command.trim()) notes.unshift(`Asking because of: ${value}`);
+		if (facts.executedUnit && facts.executedUnit !== value) notes.unshift(`Runs: ${facts.executedUnit}`);
+		return { title: "Allow this command?", detail: command, note: notes.filter(Boolean).join("\n"), source: SOURCE };
+	}
+	const title = kind === "skill" || kind === "skill_read" ? "Allow this skill?" : `Allow ${facts.toolName ?? "this action"}?`;
+	const detail = [value, ...evidence.map((item) => `${item.label}: ${item.text}${item.detail ? ` (${item.detail})` : ""}`)].filter(Boolean).join("\n");
+	return { title, detail, note: notes.filter(Boolean).join("\n"), source: SOURCE };
+}
+
+export default function permissionAdapter(pi: ExtensionAPI): void {
+	let ctx: ExtensionContext | undefined;
+	let sessionId: string | undefined;
+	let dispose: (() => void) | undefined;
+	let releaseTerminal: (() => void) | undefined;
+	let ended = new AbortController();
+	/** Prompts the package is showing in the terminal, by its request id. */
+	const prompts = new Map<string, (outcome?: string) => void>();
+	/** The whole command of each running shell call. */
+	const commands = new Map<string, string>();
+
+	async function authorize(details: Details): Promise<Verdict> {
+		const hasTerminal = ctx?.hasUI === true;
+		if (terminalMustAnswer(details)) {
+			// A subagent has no terminal: say what helps instead of "no UI available".
+			return hasTerminal ? { kind: "defer" } : { kind: "deny", reason: "A subagent cannot get approval for this. The main agent can ask for it" };
+		}
+		// With no Console, the package's own prompt is the better one.
+		if (hasTerminal && askSlot().remotes.size === 0) return { kind: "defer" };
+		const question = questionFor(details, commands.get(details.toolCallId ?? ""));
+		if ((question.detail?.length ?? 0) > DETAIL_MAX) return { kind: "defer" };
+		const signal = ctx?.signal ? AbortSignal.any([ctx.signal, ended.signal]) : ended.signal;
+		const answer = await askPerson(
+			{
+				...question,
+				...(hasTerminal ? {} : { note: ["From a subagent", question.note].filter(Boolean).join("\n") }),
+				choices: [
+					{ id: "approve", label: "Approve once", style: "approve", record: "approved once" },
+					{ id: "deny", label: "Deny", style: "deny", reason: "Tell the agent why (optional)", record: "denied" },
+					...(hasTerminal ? [{ id: "terminal", label: "Use terminal", style: "link" as const, record: "" }] : []),
+				],
+			},
+			{ signal },
+		);
+		if (!answer) return signal.aborted ? { kind: "deny", reason: "The question was cancelled" } : { kind: "defer" };
+		if (answer.choice === "approve") return { kind: "allow" };
+		if (answer.choice === "terminal") return { kind: "defer" };
+		return { kind: "deny", reason: `${answer.by.name || "A person"} denied this${answer.reason ? `: ${answer.reason}` : ""}` };
+	}
+
+	function register(): void {
+		// Repeats, and may reach a subagent's session too: only ever register in our own.
+		if (dispose || !sessionId) return;
+		const services = Reflect.get(globalThis, SERVICES_KEY) as Map<string, Service> | undefined;
+		dispose = services?.get(sessionId)?.registerAuthorizer(LINK_NAME, authorize);
+	}
+
+	pi.on("session_start", (_event, context) => {
+		ctx = context;
+		sessionId = context.sessionManager.getSessionId();
+		ended = new AbortController();
+		if (context.hasUI) releaseTerminal = useTerminal(context.ui);
+		register();
+	});
+	pi.on("before_agent_start", (_event, context) => {
+		ctx = context;
+		register();
+	});
+
+	// Pi emits this before the permission check. The end event also follows a blocked call.
+	pi.on("tool_execution_start", (event) => {
+		const command = (event.args as { command?: unknown } | undefined)?.command;
+		if (typeof command === "string") commands.set(event.toolCallId, command);
+	});
+	pi.on("tool_execution_end", (event) => {
+		commands.delete(event.toolCallId);
+	});
+
+	pi.events.on("permissions:ready", (event) => {
+		if (sessionId && (event as { sessionId?: unknown }).sessionId === sessionId) register();
+	});
+	// Its own prompt is about to open in the terminal: show in the Console that somebody has to go there.
+	pi.events.on("permissions:ui_prompt", (event) => {
+		const { requestId, request } = event as { requestId?: unknown; request?: Facts };
+		if (typeof requestId !== "string" || prompts.has(requestId) || !ctx?.hasUI) return;
+		const facts = request ?? {};
+		const kind = facts.surface === "bash" ? "bash" : "tool";
+		prompts.set(requestId, announceTerminalPrompt(questionFor({ payload: { kind, request: facts } })));
+	});
+	pi.events.on("permissions:decision", (event) => {
+		const { requestId, result } = event as { requestId?: unknown; result?: unknown };
+		if (typeof requestId !== "string") return;
+		prompts.get(requestId)?.(result === "allow" ? "approved in the terminal" : "denied in the terminal");
+		prompts.delete(requestId);
+	});
+
+	pi.on("session_shutdown", () => {
+		ended.abort();
+		for (const close of prompts.values()) close();
+		prompts.clear();
+		commands.clear();
+		dispose?.();
+		dispose = undefined;
+		releaseTerminal?.();
+		releaseTerminal = undefined;
+		ctx = undefined;
+		sessionId = undefined;
+	});
+}

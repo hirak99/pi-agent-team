@@ -17,6 +17,7 @@ import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
 import { STATUS_ITEMS_MAX } from "../protocol.ts";
 import { MAX_MODEL_OPTIONS, parseModelPreset } from "../model-picker.ts";
 import { allowsModelSwitch, isModelSwitchList, webModelArgs } from "../model-switch.ts";
+import { AskBridge } from "./asks.ts";
 import { TaskReader, summariseWorklist, taskFileCandidates, type TaskSummary } from "./tasks.ts";
 import type { AgentStatus, ModelReply, ModelRequest, PromptFromWeb, ReloadAgent, ReloadAgentReply, ReloadBlocker, SessionCloseReply, StatusItem, TaskItem } from "../protocol.ts";
 import { tmuxHint } from "../tmux.ts";
@@ -157,6 +158,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	const pendingStatus = new Map<string, (tasks: Array<Record<string, unknown>> | undefined) => void>();
 	let toolRegistered = false;
 	const WEB_TOOL_NAMES = ["web_send_image", "web_request_review", "web_highlight", "web_list_users"];
+	const askBridge = new AskBridge(pushAsks, (text) => client?.send({ type: "message", role: "note", text }));
 	/** Identity of this runtime instance, for the process-wide owner slot. */
 	const self = {};
 	let isRoot = false;
@@ -196,7 +198,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			sessionClose: !!ctx && canRequestShutdown(ctx),
 			...(reloadSupported ? { reloadReady: reloadBlocker === null, reloadBlocker } : {}),
 			busy: working(),
-			waitingForInput,
+			waitingForInput: waitingForInput || askBridge.count > 0,
 			activity: compacting ? "compacting context…" : activity,
 			...(model ? { model } : {}),
 			...(thinking ? { thinking } : {}),
@@ -235,6 +237,12 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 
 	function pushStatus(): void {
 		if (client?.connected) client.sendStatus();
+	}
+
+	function pushAsks(): void {
+		if (!client?.supportsAsks) return;
+		client.send({ type: "asks", asks: askBridge.list() });
+		pushStatus();
 	}
 
 	function queryStatus(requestChannel: string, schema: string): Promise<Array<Record<string, unknown>> | undefined> {
@@ -674,6 +682,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		closingSession = false;
 		epoch++;
 		subscribeBus();
+		askBridge.start();
 		const interactive = ctx.mode === "tui" || ctx.mode === "rpc";
 		const tmux = ctx.mode === "tui" && process.stdin.isTTY && process.stdout.isTTY ? tmuxHint(process.env) : undefined;
 		client = new BridgeClient({
@@ -690,11 +699,16 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			// Child Pi processes can inherit the environment; only the launch ID qualifies.
 			...(interactive && process.env.PI_TEAM_CONSOLE_SCRATCH_ID === sessionId ? { scratch: true } : {}),
 			onPrompt: (prompt) => handlePrompt(prompt),
+			onAskAnswer: ({ id, choice, reason, name }) => {
+				// Already closed, for example in the terminal: show the browser what is still open.
+				if (!askBridge.answer(id, choice, reason, name)) pushAsks();
+			},
 			onModelRequest: (request) => void handleModelRequest(request),
 			onSessionClose: (requestId, expiresAt, current) => void handleSessionClose(requestId, expiresAt, current),
 			onReloadAgent: handleMaintenanceReload,
 			onConnectionChange: (connected) => {
 				if (ctx.hasUI) ctx.ui.setStatus("pi-team-console", connected ? "🌐 web" : "🌐 web (waiting for hub)");
+				askBridge.connected(connected && client?.supportsAsks === true);
 				if (connected) onConnected();
 			},
 			onHubError: (message) => {
@@ -713,6 +727,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		client?.stop();
 		client = null;
 		unsubscribeBus();
+		askBridge.stop();
 		for (const settle of pendingStatus.values()) settle(undefined);
 		pendingStatus.clear();
 		for (const settle of pendingCompactAt.values()) settle(undefined);
@@ -723,6 +738,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	function onConnected(): void {
 		// A prompt may have opened or closed between the hello snapshot and welcome.
 		pushStatus();
+		pushAsks();
 		registerWebTools();
 		const ack = Reflect.get(globalThis, RELOAD_ACK_KEY) as { sessionId: string } | undefined;
 		if (ack && ack.sessionId === sessionId) {

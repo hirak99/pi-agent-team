@@ -77,6 +77,7 @@ export function titleFor(agent, kind, now = Date.now()) {
 
 /** Keep the existing tool label when known; the prompt contents never leave Pi. */
 export function inputWaitText(agent) {
+	if (agent.asks > 0) return "Needs your answer";
 	return agent.activity ? `Waiting for input · ${agent.activity}` : "Waiting for input";
 }
 

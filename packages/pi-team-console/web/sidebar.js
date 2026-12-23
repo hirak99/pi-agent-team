@@ -1,6 +1,6 @@
 // Agent list: search, team/status filters, groups, rows.
 import { KINDS, titleFor, waitingText, inputWaitText } from "./running.js";
-import { store, send, selectAgent } from "./store.js";
+import { store, send, selectAgent, needsYou } from "./store.js";
 import { esc, dur, plainInline } from "./render.js";
 import { modelLabel } from "./model-label.js";
 import { appUrl } from "./paths.js";
@@ -41,7 +41,7 @@ function fitChips(agentlist) {
 function visible(a) {
 	const { team, needs, unread, q } = store.filters;
 	if (team === "Unassigned" ? a.teams.length > 0 : team !== "All" && !a.teams.includes(team)) return false;
-	if (needs && !(a.flags > 0)) return false;
+	if (needs && !needsYou(a)) return false;
 	if (unread && !(a.unread > 0)) return false;
 	const needle = q.trim().toLowerCase();
 	return !needle || `${a.alias ?? ""} ${a.name} ${a.model ?? ""}`.toLowerCase().includes(needle);
@@ -70,6 +70,7 @@ function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } =
 	const chips = [
 		leadGroup ? '<span class="chip team-lead-chip" title="Team lead">Lead</span>' : "",
 		a.access === "view" ? '<span class="chip" title="Read-only: you can view this agent but not message it">👁</span>' : "",
+		a.asks > 0 ? `<span class="chip ask" title="Waiting for your answer">? ${a.asks}</span>` : "",
 		a.flags > 0 ? `<span class="chip flag">⚑ ${a.flags}</span>` : "",
 		a.highlights > 0 ? `<span class="chip star">★ ${a.highlights}</span>` : "",
 		a.bookmarks > 0 ? `<span class="chip" title="Your bookmarks on this agent (Board, Mine tab)">🔖 ${a.bookmarks}</span>` : "",
@@ -88,7 +89,7 @@ function row(a, { leadGroup, inGroup = false, lead = leadGroup !== undefined } =
 }
 
 function groupSection(group, index, selectedGroup) {
-	const { id, label: name, leadRow, pinnedRows, rows, reviews, highlights } = group;
+	const { id, label: name, leadRow, pinnedRows, rows, asks, reviews, highlights } = group;
 	const title = esc(name);
 	const groupId = esc(id);
 	let heading = `<div class="team-group-heading"><span class="team-group-title" title="${title}">${title}</span></div>`;
@@ -101,10 +102,11 @@ function groupSection(group, index, selectedGroup) {
 		// the header says where to look without a scroll.
 		const reviewLabel = reviews > 0 ? `${reviews} open ${reviews === 1 ? "review" : "reviews"}` : "";
 		const highlightLabel = highlights > 0 ? `${highlights} ${highlights === 1 ? "highlight" : "highlights"}` : "";
-		const badges = (reviewLabel ? `<span class="chip flag" title="${reviewLabel}">⚑ ${reviews}</span>` : "") +
+		const askLabel = asks > 0 ? `${asks} ${asks === 1 ? "question" : "questions"} waiting` : "";
+		const badges = (askLabel ? `<span class="chip ask" title="${askLabel}">? ${asks}</span>` : "") + (reviewLabel ? `<span class="chip flag" title="${reviewLabel}">⚑ ${reviews}</span>` : "") +
 			(highlightLabel ? `<span class="chip star" title="${highlightLabel}">★ ${highlights}</span>` : "");
-		const attention = reviews > 0 ? " attn-flag" : highlights > 0 ? " attn-star" : "";
-		const accessibleName = [name, count, reviewLabel, highlightLabel].filter(Boolean).join(", ");
+		const attention = reviews > 0 || asks > 0 ? " attn-flag" : highlights > 0 ? " attn-star" : "";
+		const accessibleName = [name, count, askLabel, reviewLabel, highlightLabel].filter(Boolean).join(", ");
 		heading = `<button type="button" class="team-group-toggle${attention}${id === selectedGroup ? " contains-selection" : ""}" data-group-toggle="${groupId}" aria-expanded="${open}" aria-controls="${target}" aria-label="${esc(accessibleName)}">
 			<span class="team-group-chevron" aria-hidden="true">${open ? "▾" : "▸"}</span>
 			<span class="team-group-title" title="${title}">${title}</span>
@@ -143,8 +145,9 @@ export function renderSidebar() {
 	}
 	if (muted.length) {
 		const flags = muted.reduce((n, a) => n + (a.flags > 0 ? 1 : 0), 0);
+		const asks = muted.reduce((n, a) => n + (a.asks ?? 0), 0);
 		const open = store.mutedOpen || store.filters.needs || store.filters.q.trim() !== "" || muted.some((a) => a.key === store.selected);
-		const badge = flags > 0 ? ` <span class="chip flag">⚑ ${flags}</span>` : "";
+		const badge = (asks > 0 ? ` <span class="chip ask" title="Waiting for your answer">? ${asks}</span>` : "") + (flags > 0 ? ` <span class="chip flag">⚑ ${flags}</span>` : "");
 		html += `<div class="section mutedhead" data-muted-toggle="1">${open ? "▾" : "▸"} Muted · ${muted.length}${badge}</div>${open ? muted.map((a) => row(a, { lead: leads.has(a.key) })).join("") : ""}`;
 	}
 	const agentlist = $("agentlist");
@@ -167,7 +170,7 @@ export function renderSidebar() {
 	$("teamchips").innerHTML = teams
 		.map((t) => `<span class="fchip tchip${store.filters.team === t ? " on" : ""}" data-team="${esc(t)}">${esc(t)}</span>`)
 		.join("");
-	const needs = store.agents.filter((a) => a.flags > 0).length;
+	const needs = store.agents.filter(needsYou).length;
 	const unread = store.agents.filter((a) => a.unread > 0).length;
 	$("statuschips").innerHTML =
 		`<span class="fchip${store.filters.needs ? " on" : ""}" data-f="needs">⚑ Needs you · ${needs}</span>` +

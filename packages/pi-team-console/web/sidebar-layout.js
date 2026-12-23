@@ -37,6 +37,7 @@ export function sidebarSections(list, layout, agents, selected) {
 	sections.groups = groups.filter(({ rows, leadRow, pinnedRows }) => leadRow || pinnedRows.length > 0 || rows.length > 0).map((group) => ({
 		...group,
 		reviews: group.rows.reduce((total, a) => total + (a.flags ?? 0), 0),
+		asks: group.rows.reduce((total, a) => total + (a.asks ?? 0), 0),
 		highlights: group.rows.reduce((total, a) => total + (a.highlights ?? 0), 0),
 	}));
 	// Temporary filters do not change ownership. Only a selected collapsible member needs revealing.

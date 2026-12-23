@@ -116,10 +116,17 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   session reports a blocking extension UI prompt, with the current tool name
   when known. It is separate
   from waiting on subagents and clears when the prompt closes or the agent goes
-  offline. Web chat does not mirror prompt text or actions. Respond in Pi,
+  offline. Web chat does not mirror the text or actions of these prompts. Respond in Pi,
   locally or through the [Terminal tab](#use-the-pi-terminal) on an eligible
   session. Screens that do not emit Pi's `ui_prompt_start` / `ui_prompt_end`
   events are not detected.
+- **Questions that block an agent** (optional [`pi-ask`](../../pi-ask)): when an extension asks through it, for example
+  before a command that needs approval, the question shows above the message box with its choices. The agent reads
+  **Needs your answer**, counts under `⚑ Needs you`, and you can get a notification, which never contains the command.
+  The agent does nothing else until somebody answers, here or in the terminal; the first answer wins and the chat
+  records who gave it. You can still type a message, but it is delivered after the answer and never counts as one.
+  **Stop** cancels the question without approving it. Only people with `chat` access see a question or can answer it.
+  Some can only be answered in the terminal, and say so.
 - **Subagent models**: the top status bar and inline `Agent` and
   `SubagentWorkflow` chips show reported models, not requested launch settings.
   The labels appear once the subagent has reported work. Hover or open a chip
@@ -403,18 +410,21 @@ addressed to you, even while the app is closed:
    text**: the push services only ever see an encrypted payload, and your lock screen
    shows just the agent.
 
-Four switches in the same menu choose what you hear about. They belong to you and
-apply to all your devices; all four start **on**:
+The switches in the same menu choose what you hear about. They belong to you and
+apply to all your devices; they all start **on**:
 
 | Switch | A card of this kind, from an agent you have... |
 | --- | --- |
+| Questions that block an agent | not muted |
+| Questions from muted agents | muted |
 | Reviews | not muted |
 | Reviews from muted agents | muted |
 | Highlights | not muted |
 | Highlights from muted agents | muted |
 
 Muting an agent keeps it quiet (no unread dots) while a card that is **addressed to
-you** can still get through, which is why the muted variants exist. Replies, "agent
+you** can still get through, which is why the muted variants exist. A question goes to
+everyone with `chat` access to the agent. Replies, "agent
 finished" and cards addressed to someone else never notify. "Addressed to you" means
 your id is in the card's `to` list, or the card is for `all`.
 
