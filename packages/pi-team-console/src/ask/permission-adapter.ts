@@ -12,6 +12,8 @@ const SOURCE = "pi-permission-system";
 /** Session entry with this session's timeout: `{timeout: 900000}`, `{timeout: null}` (wait forever) or `{timeout: "default"}`. */
 export const TIMEOUT_ENTRY = "pi-ask:timeout";
 const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
+/** Shown when the package opens its own prompt without having asked us, which means its config does not name the link. */
+export const SETUP_HINT = `To answer here, add "authorizerChain": ["${LINK_NAME}"] to the pi-permission-system config, then /reload.`;
 /** Longer than this does not fit a card, and nobody should approve what they cannot see in full. */
 export const DETAIL_MAX = 20_000;
 
@@ -25,6 +27,7 @@ interface Facts {
 	requester?: { agentName?: string | null; forwarded?: boolean };
 }
 export interface Details {
+	requestId?: string;
 	toolCallId?: string;
 	command?: string;
 	payload?: { kind?: string; request?: Facts; evidence?: ReadonlyArray<{ label: string; text: string; detail?: string | null }> };
@@ -86,10 +89,13 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 	let ended = new AbortController();
 	/** Prompts the package is showing in the terminal, by its request id. */
 	const prompts = new Map<string, (outcome?: string) => void>();
+	/** Requests the package has asked us about. */
+	const consulted = new Set<string>();
 	/** The whole command of each running shell call. */
 	const commands = new Map<string, string>();
 
 	async function authorize(details: Details): Promise<Verdict> {
+		if (details.requestId) consulted.add(details.requestId);
 		const hasTerminal = ctx?.hasUI === true;
 		if (terminalMustAnswer(details)) {
 			if (hasTerminal) return { kind: "defer" };
@@ -183,7 +189,9 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		if (typeof requestId !== "string" || prompts.has(requestId) || !ctx?.hasUI) return;
 		const facts = request ?? {};
 		const kind = facts.surface === "bash" ? "bash" : "tool";
-		prompts.set(requestId, announceTerminalPrompt(questionFor({ payload: { kind, request: facts } })));
+		const question = questionFor({ payload: { kind, request: facts } });
+		if (!consulted.has(requestId)) question.note = [question.note, SETUP_HINT].filter(Boolean).join("\n");
+		prompts.set(requestId, announceTerminalPrompt(question));
 	});
 	pi.events.on("permissions:decision", (event) => {
 		const { requestId, result, resolution, ...facts } = event as Facts & { requestId?: unknown; result?: unknown; resolution?: string };
@@ -194,12 +202,14 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		const outcome = resolution === "prompt_unanswered" ? "denied automatically, because nobody answered in time" : result === "allow" ? "approved in the terminal" : "denied in the terminal";
 		prompts.get(requestId)?.(outcome);
 		prompts.delete(requestId);
+		consulted.delete(requestId);
 	});
 
 	pi.on("session_shutdown", () => {
 		ended.abort();
 		for (const close of prompts.values()) close();
 		prompts.clear();
+		consulted.clear();
 		commands.clear();
 		dispose?.();
 		dispose = undefined;

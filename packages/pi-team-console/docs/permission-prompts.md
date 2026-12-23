@@ -24,6 +24,11 @@ Tested with version 57.0.0. The package has frequent breaking changes, so pin th
    "authorizerChain": ["ask-person"]
    ```
 
+   It is needed in whichever config file you use, including the global one
+   (`~/.pi/agent/extensions/pi-permission-system/config.json`). The package only consults what its config names, so the
+   Console cannot switch this on by itself. Without the line, questions can only be answered in the terminal, and the
+   Console's card says so.
+
 3. Pi loads project settings only for a trusted folder: run `/trust` in the terminal, then restart Pi.
 
 ### When nobody answers

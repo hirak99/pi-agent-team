@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { ASK_SLOT_KEY, askSlot, type AskTerminal, type OpenAsk } from "../src/ask/ask.ts";
-import adapter, { DETAIL_MAX, LINK_NAME, questionFor, terminalMustAnswer, TIMEOUT_ENTRY, unanswered, type Details } from "../src/ask/permission-adapter.ts";
+import adapter, { DETAIL_MAX, LINK_NAME, questionFor, SETUP_HINT, terminalMustAnswer, TIMEOUT_ENTRY, unanswered, type Details } from "../src/ask/permission-adapter.ts";
 
 const SERVICES = Symbol.for("@gotgenes/pi-permission-system:session-services");
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
@@ -180,5 +180,22 @@ test("without the permission package there is no timeout and no /ask-timeout", a
 	s.emit("before_agent_start");
 	assert.equal(s.commands.size, 0);
 	assert.equal(askSlot().timeout, undefined);
+	s.emit("session_shutdown");
+});
+
+test("a terminal prompt says how to answer here only when the package never asked us", async () => {
+	const s = await session("s1", true);
+	askSlot().remotes.add({});
+	const prompt = (requestId: string): void => s.bus("permissions:ui_prompt", { requestId, request: { surface: "bash", value: "sudo reboot" } });
+	const done = (requestId: string): void => s.bus("permissions:decision", { requestId, result: "allow" });
+	prompt("unasked");
+	assert.ok(head().note!.endsWith(SETUP_HINT));
+	done("unasked");
+	const verdict = s.ask({ ...bash("sudo reboot"), requestId: "asked" });
+	head().answer({ choice: "terminal", by });
+	assert.equal((await verdict).kind, "defer");
+	prompt("asked");
+	assert.ok(!head().note!.includes("authorizerChain"));
+	done("asked");
 	s.emit("session_shutdown");
 });
