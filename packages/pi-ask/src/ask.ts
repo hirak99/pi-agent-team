@@ -193,6 +193,12 @@ export function announceTerminalPrompt(request: Omit<AskRequest, "choices" | "te
 	return open(askSlot(), { ...request, choices: [], terminalOnly: true }).close;
 }
 
+/** Records in the chat something that was decided without asking anyone. Nothing opens, so nobody is notified. */
+export function recordOutcome(request: Omit<AskRequest, "choices" | "terminalOnly">, outcome: string): void {
+	const ask: OpenAsk = { ...request, choices: [], id: randomUUID(), openedAt: Date.now(), answer: () => false };
+	emit(askSlot(), { type: "closed", ask, outcome });
+}
+
 /** Lets questions use this session's terminal. The first session wins: it is the one a person sees. */
 export function useTerminal(terminal: AskTerminal): () => void {
 	const slot = askSlot();

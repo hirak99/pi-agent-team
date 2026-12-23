@@ -4,7 +4,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { announceTerminalPrompt, askPerson, askSlot, useTerminal, type AskRequest } from "./ask.ts";
+import { announceTerminalPrompt, askPerson, askSlot, recordOutcome, useTerminal, type AskRequest } from "./ask.ts";
 
 export const LINK_NAME = "ask-person";
 const SOURCE = "pi-permission-system";
@@ -56,6 +56,14 @@ export function questionFor(details: Details, fullCommand?: string): Omit<AskReq
 	return { title, detail, note: notes.filter(Boolean).join("\n"), source: SOURCE };
 }
 
+/** How the chat words a block that no person decided, or undefined if somebody was asked. */
+export function blockedWithoutAsking(resolution: string | undefined, rule?: string | null): string | undefined {
+	if (resolution === "policy_deny") return rule ? `blocked by the permission rule “${rule}”` : "blocked by the permission rules";
+	if (resolution === "confirmation_unavailable") return "blocked, because nobody could be asked";
+	if (resolution === "gate_error") return "blocked, because the permission check failed";
+	return undefined;
+}
+
 export default function permissionAdapter(pi: ExtensionAPI): void {
 	let ctx: ExtensionContext | undefined;
 	let sessionId: string | undefined;
@@ -70,8 +78,10 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 	async function authorize(details: Details): Promise<Verdict> {
 		const hasTerminal = ctx?.hasUI === true;
 		if (terminalMustAnswer(details)) {
+			if (hasTerminal) return { kind: "defer" };
 			// A subagent has no terminal: say what helps instead of "no UI available".
-			return hasTerminal ? { kind: "defer" } : { kind: "deny", reason: "A subagent cannot get approval for this. The main agent can ask for it" };
+			recordOutcome(questionFor(details), "blocked, because a subagent cannot ask for this");
+			return { kind: "deny", reason: "A subagent cannot get approval for this. The main agent can ask for it" };
 		}
 		// With no Console, the package's own prompt is the better one.
 		if (hasTerminal && askSlot().remotes.size === 0) return { kind: "defer" };
@@ -136,8 +146,11 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		prompts.set(requestId, announceTerminalPrompt(questionFor({ payload: { kind, request: facts } })));
 	});
 	pi.events.on("permissions:decision", (event) => {
-		const { requestId, result } = event as { requestId?: unknown; result?: unknown };
+		const { requestId, result, resolution, ...facts } = event as Facts & { requestId?: unknown; result?: unknown; resolution?: string };
 		if (typeof requestId !== "string") return;
+		// Nobody saw a question for these, so the chat would not show why the agent was stopped.
+		const blocked = result === "deny" ? blockedWithoutAsking(resolution, facts.matchedPattern) : undefined;
+		if (blocked && !prompts.has(requestId)) recordOutcome(questionFor({ payload: { request: facts } }), blocked);
 		prompts.get(requestId)?.(result === "allow" ? "approved in the terminal" : "denied in the terminal");
 		prompts.delete(requestId);
 	});

@@ -112,6 +112,28 @@ test("shows the package's own terminal prompt until it is decided", async () => 
 	assert.deepEqual(outcomes, ["approved in the terminal", undefined]);
 });
 
+test("records blocks that nobody was asked about, once, and nothing else", async () => {
+	const s = await session("s1", true);
+	const events: Array<string | undefined> = [];
+	askSlot().listeners.add((event) => events.push(event.type === "closed" ? `${event.ask.detail}: ${event.outcome}` : event.type));
+	const decide = (requestId: string, result: string, resolution: string, matchedPattern: string | null = null): void =>
+		s.bus("permissions:decision", { requestId, result, resolution, surface: "bash", value: "touch x", matchedPattern });
+	decide("1", "deny", "policy_deny", "touch *");
+	decide("2", "deny", "policy_deny");
+	decide("3", "deny", "confirmation_unavailable");
+	decide("4", "deny", "gate_error");
+	assert.deepEqual(events.splice(0), [
+		"touch x: blocked by the permission rule “touch *”", "touch x: blocked by the permission rules",
+		"touch x: blocked, because nobody could be asked", "touch x: blocked, because the permission check failed",
+	]);
+	// A person decided these, or nothing was blocked.
+	for (const resolution of ["policy_allow", "authorizer_allowed"]) decide("5", "allow", resolution);
+	for (const resolution of ["authorizer_denied", "user_denied"]) decide("6", "deny", resolution);
+	assert.deepEqual(events, []);
+	assert.equal(askSlot().asks.size, 0);
+	s.emit("session_shutdown");
+});
+
 test("words the question for tools and skills", () => {
 	const tool = questionFor({ payload: { kind: "tool", request: { surface: "write", toolName: "write", value: "a.txt" }, evidence: [{ label: "Input", text: "hello" }] } });
 	assert.deepEqual([tool.title, tool.detail], ["Allow write?", "a.txt\nInput: hello"]);
