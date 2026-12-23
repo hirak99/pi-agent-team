@@ -199,3 +199,21 @@ test("a terminal prompt says how to answer here only when the package never aske
 	done("asked");
 	s.emit("session_shutdown");
 });
+
+test("a terminal prompt says why the Console may not answer it", async () => {
+	const s = await session("s1", true);
+	askSlot().remotes.add({});
+	const cases: Array<[string, Details, RegExp]> = [
+		["a", { ...bash("pi --no-extensions"), accessIntent: { selfProtection: "relaxed-launch" } }, /switch off the permission checks/],
+		["b", { payload: { kind: "path", request: { surface: "path", value: "/srv/.env" } } }, /approve protected paths/],
+		["c", { payload: { kind: "external_directory", request: { surface: "external_directory", value: "/etc" } } }, /approve files outside the project/],
+	];
+	for (const [requestId, details, expected] of cases) {
+		assert.equal((await s.ask({ ...details, requestId })).kind, "defer");
+		s.bus("permissions:ui_prompt", { requestId, request: details.payload!.request });
+		assert.match(head().note!, expected);
+		assert.ok(!head().note!.includes("authorizerChain"));
+		s.bus("permissions:decision", { requestId, result: "allow" });
+	}
+	s.emit("session_shutdown");
+});

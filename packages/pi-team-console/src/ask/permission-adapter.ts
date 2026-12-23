@@ -40,8 +40,16 @@ interface Service {
 
 /** The package ignores another extension's approval for these, so asking would only waste the person's answer. */
 export function terminalMustAnswer(details: Details): boolean {
-	if (details.accessIntent?.selfProtection) return true;
-	return /^(path|external_directory)(_|$)/.test(details.payload?.request?.surface ?? "") && !details.accessIntent?.delegationLicense;
+	return whyTerminal(details) !== undefined;
+}
+
+/** The line the card shows for such a question, or undefined if the Console may answer it. */
+export function whyTerminal(details: Details): string | undefined {
+	const why = "Why only the terminal:";
+	if (details.accessIntent?.selfProtection) return `${why} this could change or switch off the permission checks.`;
+	const surface = /^(path|external_directory)(_|$)/.exec(details.payload?.request?.surface ?? "")?.[1];
+	if (!surface || details.accessIntent?.delegationLicense) return undefined;
+	return `${why} the permission system doesn't let the Console approve ${surface === "path" ? "protected paths" : "files outside the project"}.`;
 }
 
 /** The latest choice saved in this session. */
@@ -89,13 +97,13 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 	let ended = new AbortController();
 	/** Prompts the package is showing in the terminal, by its request id. */
 	const prompts = new Map<string, (outcome?: string) => void>();
-	/** Requests the package has asked us about. */
-	const consulted = new Set<string>();
+	/** Requests the package has asked us about, each with why only the terminal can answer it, if so. */
+	const consulted = new Map<string, string | undefined>();
 	/** The whole command of each running shell call. */
 	const commands = new Map<string, string>();
 
 	async function authorize(details: Details): Promise<Verdict> {
-		if (details.requestId) consulted.add(details.requestId);
+		if (details.requestId) consulted.set(details.requestId, whyTerminal(details));
 		const hasTerminal = ctx?.hasUI === true;
 		if (terminalMustAnswer(details)) {
 			if (hasTerminal) return { kind: "defer" };
@@ -190,7 +198,8 @@ export default function permissionAdapter(pi: ExtensionAPI): void {
 		const facts = request ?? {};
 		const kind = facts.surface === "bash" ? "bash" : "tool";
 		const question = questionFor({ payload: { kind, request: facts } });
-		if (!consulted.has(requestId)) question.note = [question.note, SETUP_HINT].filter(Boolean).join("\n");
+		const extra = consulted.has(requestId) ? consulted.get(requestId) : SETUP_HINT;
+		question.note = [question.note, extra].filter(Boolean).join("\n");
 		prompts.set(requestId, announceTerminalPrompt(question));
 	});
 	pi.events.on("permissions:decision", (event) => {

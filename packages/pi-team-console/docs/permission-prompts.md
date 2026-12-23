@@ -55,8 +55,9 @@ package's config (milliseconds; the example sets 15 minutes). Pressing a key in 
 What to know:
 
 - **Some questions need the terminal.** The package ignores another extension's approval for protected paths (`path`),
-  files outside the project (`external_directory`) and changes to its own rules. The Console shows these with a button
-  to open the terminal. Prefer `allow` or `deny` for paths, so that they do not ask.
+  files outside the project (`external_directory`) and anything that could loosen its checks, such as changing its
+  rules or starting `pi --no-extensions`. The Console says why, with a button to
+  open the terminal. Prefer `allow` or `deny` for paths, so that they do not ask.
 - **Blocked by a rule** (`deny`): nobody is asked, and the chat shows what was blocked and by which rule.
 - **Use terminal** opens the package's own prompt, which can also approve for the session or save a rule.
 - **Without the Console**, the package's own prompt is used and nothing changes.
