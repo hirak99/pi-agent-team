@@ -17,8 +17,8 @@ import type { RegistryAgent } from "../src/hub/registry.ts";
 import type { AgentSummary, BridgeToHub, ChatMessage, HubToBridge, HubToBrowser, Mark } from "../src/protocol.ts";
 import type { TmuxHint } from "../src/tmux.ts";
 
-export const KEY = "01a1f90a-e00b-7786-a298-913dc193fece";
-export const KEY2 = "01a22b9a-1c37-7686-b211-f2fbc46295e0";
+export const KEY = "11111111-1111-7111-8111-111111111111";
+export const KEY2 = "22222222-2222-7222-8222-222222222222";
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=", "base64");
 
 export interface Fixture {

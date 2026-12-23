@@ -47,7 +47,7 @@ async function worker(windows: Array<{ url?: string; visibilityState: string; fo
 	return { push, click, shown, opened };
 }
 
-const GOOD = { v: 1, title: "Review needed", body: "ML Engineer 1", tag: "review-k", agentKey: "01a1f90a-e00b-7786-a298-913dc193fece" };
+const GOOD = { v: 1, title: "Review needed", body: "ML Engineer 1", tag: "review-k", agentKey: "11111111-1111-7111-8111-111111111111" };
 
 test("the service worker shows the notification the hub sends, with the agent to open on tap", async () => {
 	const w = await worker();

@@ -812,7 +812,7 @@ test("after a start or reload the counts are retried until the jobs and watch ex
 
 test("a team_reply chip learns its recipient from the tool result and is renamed", async () => {
 	await withExtension(async ({ fx, browser, fake, ctx }) => {
-		const dev1 = "6259e1f1-4d47-4b46-b166-e8eeba132156";
+		const dev1 = "aaaaaaaa-1111-4111-8111-111111111111";
 		fx.registry.agents.push({ sessionId: "01a1f8f8-0000-7000-8000-00000000d001", registryId: dev1, name: "Dev Agent 1", teams: ["dev"], cwd: "/work/dev", status: "active" });
 		await fx.hub.syncRegistry();
 		await fake.fire("tool_execution_start", { toolCallId: "r1", toolName: "team_reply", args: { reply_to: "m1", text: "Done." } }, ctx);
@@ -821,7 +821,7 @@ test("a team_reply chip learns its recipient from the tool result and is renamed
 		await fake.fire("tool_execution_end", { toolCallId: "r1", toolName: "team_reply", isError: false, durationMs: 12, result: { details: { to: dev1, reply_to: "m1" } } }, ctx);
 		const done = await browser.waitFor((m): m is Extract<HubToBrowser, { type: "toolUpdate" }> => m.type === "toolUpdate" && m.tool.callId === "r1");
 		assert.equal(done.tool.label, "📨 → Dev Agent 1");
-		assert.equal(done.tool.detail, 'to: Dev Agent 1 (6259e1f1)\nreply_to: "m1"\n\nDone.');
+		assert.equal(done.tool.detail, 'to: Dev Agent 1 (aaaaaaaa)\nreply_to: "m1"\n\nDone.');
 		assert.deepEqual([done.tool.state, done.tool.durationMs], ["ok", 12]);
 	});
 });

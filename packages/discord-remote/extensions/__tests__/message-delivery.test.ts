@@ -242,7 +242,7 @@ describe("append-only transcript delivery", () => {
         "team-message-notification",
         "private team body",
         true,
-        { senderName: "Dev Agent 1", messageId: "83c747d3-a941-43df-a7d0-06f87aa5b594" },
+        { senderName: "Dev Agent 1", messageId: "cccccccc-3333-4333-8333-333333333333" },
       ),
     );
     await harness.emit(
@@ -260,7 +260,7 @@ describe("append-only transcript delivery", () => {
         "watch-notification",
         "private watch body",
         true,
-        { senderName: "delivery-test", messageId: "f1b54347-aa49-45f4-bc5e-ceb88371b5e5" },
+        { senderName: "delivery-test", messageId: "dddddddd-4444-4444-8444-444444444444" },
       ),
     );
     await harness.emit(
@@ -279,9 +279,9 @@ describe("append-only transcript delivery", () => {
     );
 
     expect(discord.sent).toEqual([
-      "🔔 **team-message-notification** · Dev Agent 1 · 83c747d3…",
+      "🔔 **team-message-notification** · Dev Agent 1 · cccccccc…",
       "🔔 **subagent-notification** · Inspect authentication flow · completed · agent-12…",
-      "🔔 **watch-notification** · delivery-test · f1b54347…",
+      "🔔 **watch-notification** · delivery-test · dddddddd…",
       "🔔 **deployment-notice** · deploy-42 · completed",
       "🔔 **extension-empty**",
     ]);

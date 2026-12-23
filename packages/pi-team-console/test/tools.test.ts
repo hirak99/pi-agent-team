@@ -130,7 +130,7 @@ test("a bridge that does not send call ids still gets a plain chip", async () =>
 	}
 });
 
-const DEV1 = "6259e1f1-4d47-4b46-b166-e8eeba132156";
+const DEV1 = "aaaaaaaa-1111-4111-8111-111111111111";
 
 test("the bridge shows a team message's recipient and text, and a short list of teams, while other tools keep hiding bodies", () => {
 	const sent = toolDetail("team_send_message", { to: DEV1, text: "Please rerun the sweep.\nThanks.", delivery: "inline" }) ?? "";
@@ -145,7 +145,7 @@ test("the bridge shows a team message's recipient and text, and a short list of 
 test("a broadcast chip names the agents it went to, next to its teams", async () => {
 	const fx = await fixture();
 	try {
-		const ids = ["6259e1f1-4d47-4b46-b166-e8eeba132156", "a0e6fad8-8783-4b33-a7cf-33e2f6be612b"];
+		const ids = ["aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-222222222222"];
 		fx.registry.agents.push(
 			{ sessionId: "01a1f8f8-0000-7000-8000-00000000d001", registryId: ids[0] as string, name: "Dev Agent 1", teams: ["dev"], cwd: "/work/dev", status: "active" },
 			{ sessionId: "01a1f8f8-0000-7000-8000-00000000d002", registryId: ids[1] as string, name: "ML Engineer 2", teams: ["ml"], cwd: "/work/ml", status: "active" },
@@ -156,7 +156,7 @@ test("a broadcast chip names the agents it went to, next to its teams", async ()
 		bridge.send({ type: "tool", label: "📨 → ops, 2 agents", toolCallId: "b1", toolName: "team_broadcast", detail: `teams: ["ops"]\nagents: ${JSON.stringify(ids)}\n\nHi` } satisfies BridgeToHub);
 		const chip = await browser.waitFor(toolMsg);
 		assert.equal(chip.message.text, "📨 → ops, Dev Agent 1, ML Engineer 2");
-		assert.equal(chip.message.tool?.detail, "teams: [\"ops\"]\nagents: [Dev Agent 1 (6259e1f1),ML Engineer 2 (a0e6fad8)]\n\nHi");
+		assert.equal(chip.message.tool?.detail, "teams: [\"ops\"]\nagents: [Dev Agent 1 (aaaaaaaa),ML Engineer 2 (bbbbbbbb)]\n\nHi");
 	} finally {
 		await fx.cleanup();
 	}
@@ -172,7 +172,7 @@ test("a team message chip names its recipient, and ids the registry does not kno
 		bridge.send({ type: "tool", label: "⚙️ team_send_message", toolCallId: "m1", toolName: "team_send_message", detail: `to: "${DEV1}"\n\nPlease rerun.` } satisfies BridgeToHub);
 		const chip = await browser.waitFor(toolMsg);
 		assert.equal(chip.message.text, "📨 → Dev Agent 1");
-		assert.equal(chip.message.tool?.detail, "to: Dev Agent 1 (6259e1f1)\n\nPlease rerun.");
+		assert.equal(chip.message.tool?.detail, "to: Dev Agent 1 (aaaaaaaa)\n\nPlease rerun.");
 
 		const stranger = "11111111-2222-3333-4444-555555555555";
 		bridge.send({ type: "tool", label: "⚙️ team_send_message", toolCallId: "m2", toolName: "team_send_message", detail: `to: "${stranger}"` } satisfies BridgeToHub);
@@ -221,7 +221,7 @@ test("a reply's recipient from the result is used only for team_reply, only when
 		fx = await fx.restart();
 		const saved = (await fx.hub.store.tail(KEY)).messages.filter((m) => m.role === "tool");
 		assert.deepEqual(saved.map((m) => m.tool?.label), ["📨 → Dev Agent 1", undefined, undefined]);
-		assert.match(saved[0]?.tool?.detail ?? "", /^to: Dev Agent 1 \(6259e1f1\)\nx$/);
+		assert.match(saved[0]?.tool?.detail ?? "", /^to: Dev Agent 1 \(aaaaaaaa\)\nx$/);
 	} finally {
 		await fx.cleanup();
 	}
