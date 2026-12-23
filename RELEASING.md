@@ -18,6 +18,8 @@ The Team Console is not published yet.
 
 ## Steps
 
+`scripts/release.sh` is optional. To release without it, follow the [manual checklist](#without-the-script).
+
 1. Start on `main`, up to date, with nothing uncommitted.
 2. `npm login`
 3. Pick the version: raise the last digit for fixes, the middle one for features or breaking changes.
@@ -38,9 +40,21 @@ The Team Console is not published yet.
 
 To test without publishing, run `scripts/release.sh --check`.
 
+## Without the script
+
+Do steps 1–3 above, then:
+
+1. Set `version` to the new number in the `package.json` of every package in the table.
+2. Set the dependencies between those packages to the same number. Leave `"*"` ranges as they are.
+3. `npm install && npm run build && npm run check`
+4. `npm pack` each package, install the tarballs together into an empty directory, and load each Pi extension package with `pi --no-extensions -e <directory>/node_modules/<name>`, using a temporary `PI_CODING_AGENT_DIR` and `PI_TEAM_DIR`.
+5. Publish in the table's order, top to bottom: `npm publish -w <source directory>`, and plain `npm publish` for the root.
+
+Then do steps 5 and 6 above.
+
 ## If publishing stops partway
 
-Run the same command again. It skips versions the registry already has. A version that was just accepted may not be visible yet, and publishing it again fails; wait a few minutes and rerun.
+Run the same command again. The script skips versions the registry already has; by hand, resume at the first package not yet published. A version that was just accepted may not be visible yet, and publishing it again fails; wait a few minutes and rerun.
 
 A published version number cannot be reused. To fix a bad release, publish a higher one.
 
