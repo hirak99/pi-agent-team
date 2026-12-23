@@ -4,6 +4,8 @@ With the Team Console, you can answer [pi-permission-system](https://github.com/
 questions from the browser, so approving a command does not need the terminal. A question shows in the Console and in the
 terminal at the same time, and the first answer wins. It is part of the Console, so there is nothing else to install here.
 
+<img src="permission-prompt.webp" width="390" alt="A permission question above the message box, with the command, the rule that matched, a countdown, and buttons to approve once, deny or use the terminal">
+
 ## Set up pi-permission-system
 
 Tested with version 57.0.0. The package has frequent breaking changes, so pin the version.
