@@ -315,14 +315,14 @@ test("footer status distinguishes running jobs and aggregates unseen finished jo
 		status: "running",
 	};
 	assert.equal(formatJobsStatus([], []), undefined);
-	assert.equal(formatJobsStatus([base], []), "🧵 1 job running · /jobs");
+	assert.equal(formatJobsStatus([base], []), "🖥️ 1 job running · /jobs");
 	assert.equal(
 		formatJobsStatus([base, { ...base, id: "job-2" }], []),
-		"🧵 2 jobs running · /jobs",
+		"🖥️ 2 jobs running · /jobs",
 	);
 	assert.equal(
 		formatJobsStatus([{ ...base, status: "completed" }], [{ ...base, status: "completed" }]),
-		"🧵 1 finished · /jobs",
+		"🖥️ 1 finished · /jobs",
 	);
 	assert.equal(
 		formatJobsStatus([base], [
@@ -330,6 +330,6 @@ test("footer status distinguishes running jobs and aggregates unseen finished jo
 			{ ...base, status: "completed" },
 			{ ...base, status: "killed" },
 		]),
-		"🧵 1 of 4 jobs running · /jobs",
+		"🖥️ 1 of 4 jobs running · /jobs",
 	);
 });
