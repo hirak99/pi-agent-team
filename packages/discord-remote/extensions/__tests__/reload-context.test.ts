@@ -527,7 +527,7 @@ describe("Discord client reload handoff", () => {
     await first.emit("agent_end");
     await vi.waitFor(() => {
       const texts = discord.channel.send.mock.calls.map(([text]) => text);
-      expect(texts.some((text) => text.includes("🤖 (New) Persistent agent") && text.includes("🧵 (New) Running job") && text.includes("👀 (New) Running watch")), JSON.stringify(texts)).toBe(true);
+      expect(texts.some((text) => text.includes("🤖 (New) Persistent agent") && text.includes("🖥️ (New) Running job") && text.includes("👀 (New) Running watch")), JSON.stringify(texts)).toBe(true);
     });
     await first.emit("message_end", {
       message: {
@@ -549,7 +549,7 @@ describe("Discord client reload handoff", () => {
       const snapshots = discord.channel.send.mock.calls.map(([text]) => text).filter((text) => text.startsWith("Running -"));
       expect(snapshots.length).toBe(2);
       expect(snapshots[1]).toContain("🤖 Persistent agent");
-      expect(snapshots[1]).toContain("🧵 Running job");
+      expect(snapshots[1]).toContain("🖥️ Running job");
       expect(snapshots[1]).toContain("👀 Running watch");
       expect(snapshots[1]).not.toContain("(New)");
     });
@@ -972,7 +972,7 @@ describe("event subscriptions across a real Pi reload", () => {
       const texts = discord.channel.send.mock.calls.map(([text]) => text as string);
       const running = texts.find((text) => text.startsWith("Running -"));
       expect(running, JSON.stringify(texts)).toBeDefined();
-      expect(running).toContain("🧵 (New) Long job");
+      expect(running).toContain("🖥️ (New) Long job");
       expect(running).toContain("👀 (New) Long watch");
     });
 
