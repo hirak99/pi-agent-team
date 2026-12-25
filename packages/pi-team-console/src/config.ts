@@ -1,4 +1,5 @@
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { chmod, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { consoleAgentSocket } from "pi-agentic-team/src/console-alias-protocol.ts";
 
@@ -124,6 +125,7 @@ export interface ConsolePaths {
 	state: string;
 	/** Unix socket the bridges connect to; never exposed on the network. */
 	socket: string;
+	tmuxSocket: string;
 	history: string;
 	images: string;
 	stateFile: string;
@@ -131,6 +133,20 @@ export interface ConsolePaths {
 	oauthBindingsFile: string;
 	/** Web Push keys and subscriptions (the private key is in here: owner-only). */
 	pushFile: string;
+}
+
+/**
+ * The Console's own tmux server, kept where tmux keeps its sockets. The terminal checks refuse
+ * a socket below a folder that others could write to, which a home directory often has.
+ */
+export function consoleTmuxSocket(dir: string): string {
+	return `/tmp/tmux-${process.getuid?.() ?? 0}/pi-console-${createHash("sha256").update(dir).digest("hex").slice(0, 8)}`;
+}
+
+/** Anyone can create a folder in /tmp, so use it only if it is ours and private. */
+export async function privateDirectory(path: string): Promise<boolean> {
+	const info = await lstat(path);
+	return info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 0o077) === 0;
 }
 
 export function consolePaths(dir: string): ConsolePaths {
@@ -141,6 +157,7 @@ export function consolePaths(dir: string): ConsolePaths {
 		teamLayoutFile: join(dir, "team-layout.json"),
 		state,
 		socket: consoleAgentSocket(dir),
+		tmuxSocket: consoleTmuxSocket(dir),
 		history: join(state, "history"),
 		images: join(state, "images"),
 		stateFile: join(state, "state.json"),

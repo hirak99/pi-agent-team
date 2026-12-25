@@ -2292,7 +2292,7 @@ export class Hub {
 		const allowed = () => this.browserAuthenticated(browser) && browser.openKey === agentKey &&
 			this.terminalCandidate(browser.user.id, agentKey) === agent && tmuxPath === this.terminalTmuxPath();
 		const verified = agent.tmux?.tmuxPath === tmuxPath ? agent.tmux.pane : undefined;
-		const socket = verified?.socket ?? join(this.options.paths.state, "sessions.tmux");
+		const socket = verified?.socket ?? this.options.paths.tmuxSocket;
 		if (!this.terminal.open(browser, browser.user.id, { agentKey, pid: agent.pid, tmuxPath, socket, ...(verified ? { verified } : {}) }, requestId, allowed)) {
 			failed("Too many terminals are open. Try again after another terminal is closed.");
 		}

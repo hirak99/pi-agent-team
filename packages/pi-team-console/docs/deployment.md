@@ -276,15 +276,18 @@ Pi opens as a TUI with the bridge in dedicated tmux. It reads its own settings
 and credentials; hub-service secrets are not passed to the terminal. With a
 systemd user service, launching requires `/usr/bin/systemd-run` and a working
 user manager to keep the terminals outside the hub's service cgroup. Sessions
-survive a hub restart, not a machine restart. To inspect a session that didn't
+survive a hub restart, not a machine restart. The tmux socket is in
+`/tmp/tmux-<uid>/`, so don't give the hub service a private `/tmp`
+(`PrivateTmp=`). To inspect a session that didn't
 connect, list or attach to the console's dedicated tmux server:
 
 ```bash
-tmux -S ~/.pi/agent/pi-team-console/state/sessions.tmux list-sessions
-tmux -S ~/.pi/agent/pi-team-console/state/sessions.tmux attach-session -t 'pi-SESSION_ID'
+ls /tmp/tmux-$(id -u)/pi-console-*    # one per console directory
+tmux -S /tmp/tmux-$(id -u)/pi-console-ID list-sessions
+tmux -S /tmp/tmux-$(id -u)/pi-console-ID attach-session -t 'pi-SESSION_ID'
 ```
 
-Use the actual console directory if it is overridden. A session that starts but
+Restarted agents are listed as `agent-SESSION_ID`. A session that starts but
 doesn't connect still counts toward `maxSessions` until it exits.
 
 ## Renamed from pi-web-ui

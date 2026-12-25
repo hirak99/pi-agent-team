@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute } from "node:path";
 import { performance } from "node:perf_hooks";
 import { promisify } from "node:util";
 
+import { privateDirectory } from "../config.ts";
 import { TERMINAL_KEYS, TERMINAL_TEXT_MAX_BYTES } from "../protocol.ts";
 import type { TerminalKey, TerminalRequest, TerminalUpdate } from "../protocol.ts";
 import { checkTmuxPane, tmuxPaneChecks, type VerifiedTmuxPane } from "./tmux-pane.ts";
@@ -70,7 +71,8 @@ async function paneCommand(pane: TerminalPane, command: (target: string) => stri
 	} else {
 		if (!isScratchId(agentKey)) throw new Error();
 		const info = await lstat(socket);
-		if (!info.isSocket() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) throw new Error();
+		if (!info.isSocket() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0 ||
+			!await privateDirectory(dirname(socket))) throw new Error();
 		const name = `pi-${agentKey}`;
 		target = `=${name}:`;
 		checks = [["session_name", name], ["session_windows", "1"], ["window_panes", "1"], ["pane_pid", String(pid)], ["pane_dead", "0"]];

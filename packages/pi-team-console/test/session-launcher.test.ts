@@ -3,10 +3,10 @@ import { once } from "node:events";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { consolePaths, DEFAULT_SESSION_CONTROLS, SCRATCH_PROFILE } from "../src/config.ts";
+import { consolePaths, DEFAULT_SESSION_CONTROLS, privateDirectory, SCRATCH_PROFILE } from "../src/config.ts";
 import { launchSession } from "../src/hub/session-launcher.ts";
 
 const key = "12345678-1111-2222-3333-444444444444";
@@ -52,6 +52,21 @@ test("Scratch preflight rejects shared or symlinked roots and refuses to reuse a
 	}
 });
 
+test("the tmux socket stays out of the Console folder, and its folder must be private", { skip: !process.getuid?.() }, async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-socket-dir-"));
+	try {
+		assert.match(consolePaths(dir).tmuxSocket, /^\/tmp\/tmux-\d+\/pi-console-[0-9a-f]{8}$/);
+		assert.notEqual(consolePaths(dir).tmuxSocket, consolePaths(`${dir}-other`).tmuxSocket);
+		assert.equal(await privateDirectory(dir), true);
+		await symlink(dir, join(dir, "link"));
+		assert.equal(await privateDirectory(join(dir, "link")), false);
+		await chmod(dir, 0o750);
+		assert.equal(await privateDirectory(dir), false);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 async function tmuxQueryFixture(t: TestContext, query: string, prefix = "pi-tmux-") {
 	const dir = await mkdtemp(join(tmpdir(), prefix));
 	const server = createServer();
@@ -60,10 +75,11 @@ async function tmuxQueryFixture(t: TestContext, query: string, prefix = "pi-tmux
 		await rm(dir, { recursive: true, force: true });
 	});
 	const paths = consolePaths(dir);
+	await mkdir(dirname(paths.tmuxSocket), { mode: 0o700, recursive: true });
 	const tmuxPath = join(dir, "fake-tmux");
 	await writeFile(tmuxPath, `#!/bin/sh\nprintf '%s\\n' "$*" >> "$0.calls"\nif [ "$5" = list-sessions ]; then\n${query}\nfi\nexit 0\n`, { mode: 0o700 });
 	await mkdir(paths.state, { mode: 0o700 });
-	server.listen(join(paths.state, "sessions.tmux"));
+	server.listen(paths.tmuxSocket);
 	await once(server, "listening");
 	const scratchRoot = join(dir, "scratch");
 	await mkdir(scratchRoot, { mode: 0o700 });

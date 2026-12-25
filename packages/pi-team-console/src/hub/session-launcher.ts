@@ -6,7 +6,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import type { ConsolePaths, SessionControlsConfig, SessionLaunchProfile } from "../config.ts";
+import { type ConsolePaths, privateDirectory, type SessionControlsConfig, type SessionLaunchProfile } from "../config.ts";
 
 const run = promisify(execFile);
 const bridge = fileURLToPath(new URL("../bridge/index.ts", import.meta.url));
@@ -95,7 +95,7 @@ export async function launchSession({ paths, settings, profile, key, authorized,
 		![paths.state, paths.dir, tmuxPath, fixedCwd ?? root, bridge].every(safeTmuxPath)) {
 		throw new SessionLaunchError("The session launcher is not configured for this host.");
 	}
-	const socket = join(paths.state, "sessions.tmux");
+	const socket = paths.tmuxSocket;
 	const tmux = ["-S", socket, "-f", "/dev/null"];
 	const servicePath = (process.env.PATH ?? "").split(delimiter).filter(safeTmuxPath);
 	const piPath = await locatePi(settings.piPath, home, servicePath);
@@ -118,6 +118,12 @@ export async function launchSession({ paths, settings, profile, key, authorized,
 		await access(tmuxPath, constants.X_OK);
 	} catch {
 		throw new SessionLaunchError("The configured tmux executable or profile directory is unavailable.");
+	}
+	try {
+		await mkdir(dirname(socket), { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
+		if (!await privateDirectory(dirname(socket))) throw new Error();
+	} catch {
+		throw new SessionLaunchError("The session launcher socket folder is not private.");
 	}
 	let socketExists = true;
 	try {
