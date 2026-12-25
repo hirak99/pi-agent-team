@@ -31,6 +31,7 @@ export function catalogOf(models) {
 			ref: preset.ref, provider: model.provider, id: model.id,
 			name: typeof model.name === "string" ? model.name : "",
 			thinkingLevels: [...new Set(levels)],
+			...(model.outOfScope === true ? { outOfScope: true } : {}),
 		});
 	}
 	return byRef;
@@ -54,6 +55,7 @@ export class ModelPickerState {
 		this.send = send;
 		this.nextId = 0;
 		this.cache = new Map();
+		this.scopedViews = new WeakMap();
 		this.policyRevision = undefined;
 		this.favorites = [];
 		this.agent = null;
@@ -65,7 +67,27 @@ export class ModelPickerState {
 	get enabled() { return canPickModel(this.agent, this.ready); }
 	get current() { return currentOf(this.agent); }
 	get busy() { return this.agent?.state === "busy"; }
-	get catalog() { return this.panel ? this.cache.get(this.panel.agentKey) : undefined; }
+	get fullCatalog() { return this.panel ? this.cache.get(this.panel.agentKey) : undefined; }
+	get hasScope() { return [...(this.fullCatalog?.values() ?? [])].some((model) => model.outOfScope); }
+	get allModels() { return Boolean(this.panel?.allModels); }
+
+	/** The models listed now: the session's scope, unless all were asked for. */
+	get catalog() {
+		const full = this.fullCatalog;
+		if (!full || this.allModels) return full;
+		let scoped = this.scopedViews.get(full);
+		if (!scoped) this.scopedViews.set(full, scoped = new Map([...full].filter(([, model]) => !model.outOfScope)));
+		return scoped;
+	}
+
+	showAll(on) {
+		if (!this.panel || this.allModels === on) return false;
+		this.panel.allModels = on;
+		// Don't leave a hidden model staged for Apply.
+		if (this.panel.draft && !this.catalog?.has(this.panel.draft.ref)) this.panel.draft = null;
+		this.panel.notice = "";
+		return true;
+	}
 	get pendingApply() { return this.pendingByAgent.get(this.agent?.key); }
 
 	sync(agent, ready) {
@@ -99,7 +121,7 @@ export class ModelPickerState {
 
 	open() {
 		if (!this.enabled || this.panel) return false;
-		this.panel = { agentKey: this.agent.key, draft: null, verified: false, stale: false, request: null, catalogError: false, notice: "" };
+		this.panel = { agentKey: this.agent.key, allModels: false, draft: null, verified: false, stale: false, request: null, catalogError: false, notice: "" };
 		if (!this.pendingApply) this.refresh();
 		return true;
 	}

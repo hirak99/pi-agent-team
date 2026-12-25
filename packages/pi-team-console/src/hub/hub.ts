@@ -2400,7 +2400,7 @@ export class Hub {
 			if (!isRecord(entry) || typeof entry.provider !== "string" || typeof entry.id !== "string" || entry.ref !== `${entry.provider}/${entry.id}` || !parseModelPreset({ ref: entry.ref })) continue;
 			if (!allowsModelSwitch(patterns, entry.ref)) continue;
 			const thinkingLevels = Array.isArray(entry.thinkingLevels) ? [...new Set(entry.thinkingLevels.slice(0, 20).filter(isThinkingLevel))] : [];
-			models.push({ ref: entry.ref, provider: entry.provider, id: entry.id, thinkingLevels, ...(typeof entry.name === "string" ? { name: entry.name.slice(0, 120) } : {}) });
+			models.push({ ref: entry.ref, provider: entry.provider, id: entry.id, thinkingLevels, ...(typeof entry.name === "string" ? { name: entry.name.slice(0, 120) } : {}), ...(entry.outOfScope === true ? { outOfScope: true as const } : {}) });
 		}
 		this.send(browser.ws, { ...base, type: reply.type, ok: true, models, stale: reply.stale === true, ...(current ? { current } : {}) });
 	}

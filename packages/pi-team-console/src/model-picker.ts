@@ -8,6 +8,8 @@ export interface ModelOption {
 	id: string;
 	name?: string;
 	thinkingLevels: ThinkingLevel[];
+	/** The session has a Pi model scope and this model is not in it. */
+	outOfScope?: true;
 }
 
 export const MAX_MODEL_FAVORITES = 24;
