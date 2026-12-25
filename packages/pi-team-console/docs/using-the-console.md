@@ -393,7 +393,7 @@ if a session cannot start or connect.
 
 ## Use the Pi terminal
 
-Open **Terminal** on a connected Pi TUI session to see plain-text snapshots of
+Open **Terminal** on a connected Pi TUI session to see colored snapshots of
 its current screen. Scratch sessions still work. Other registered or unregistered
 sessions must run in tmux on the hub's Linux host under the same OS user as the
 hub. Pi can run directly in the pane or as a shell job that owns the foreground
@@ -416,6 +416,10 @@ Tab, and Backspace buttons. Use the text field for longer input or a phone keybo
 The **Ctrl+C** button sends Ctrl+C to Pi: it can clear the editor, and a second
 press can exit Pi. Your browser’s physical Ctrl+C shortcut is not forwarded.
 Release control when done; it also expires after 90 seconds without input.
+
+Pi's own colors match your terminal. The 16 basic colors and the default
+background come from each terminal's color scheme, so the Console uses standard
+ones. Sessions started from the Console run in full color.
 
 The mirror shows whatever is visible in the pane, including any previous shell
 text still on screen. It is not a new shell, terminal emulator, or scrollback

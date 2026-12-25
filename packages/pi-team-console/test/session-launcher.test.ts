@@ -116,6 +116,7 @@ test("restarting an agent resumes its session through the user's shell, outside 
 	assert.doesNotMatch(command, /PI_TEAM_DIR=|PI_CODING_AGENT_DIR= |PI_OFFLINE= /);
 	assert.match(command, new RegExp(`new-session .*-s agent-${key} -c `));
 	assert.match(command, new RegExp(`-[il]+c exec "\\$@" pi-agent \\S+ --session ${key} -e `));
+	assert.match(command, /-e COLORTERM=truecolor /);
 	assert.doesNotMatch(command, /--session-id/);
 });
 

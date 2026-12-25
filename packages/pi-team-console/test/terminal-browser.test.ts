@@ -175,6 +175,12 @@ test("terminal DOM displays a screen only as text and clears both the screen and
 		setAttribute() {}
 		focus() {}
 		contains() { return false; }
+		style: Record<string, string> = {};
+		children: Array<string | Element> = [];
+		replaceChildren(...nodes: Array<string | Element>) {
+			this.children = nodes;
+			this.textContent = nodes.map((node) => typeof node === "string" ? node : node.textContent).join("");
+		}
 		set innerHTML(_value: string) { assert.fail("terminal content must not be interpreted as markup"); }
 	}
 	const els = new Map<string, Element>();
@@ -184,7 +190,7 @@ test("terminal DOM displays a screen only as text and clears both the screen and
 	}
 	Object.defineProperty(globalThis, "document", {
 		configurable: true,
-		value: { getElementById: el, body: { classList: { toggle() {} } }, activeElement: null },
+		value: { getElementById: el, createElement: () => new Element(), body: { classList: { toggle() {} } }, activeElement: null },
 	});
 	t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
 	const sent: Packet[] = [];
@@ -199,6 +205,9 @@ test("terminal DOM displays a screen only as text and clears both the screen and
 	terminal.receive({ ...attach, type: "terminalState", status: "open", control: "available" });
 	assert.equal(screen.hidden, false);
 	assert.equal(screen.textContent, frame.text);
+	terminal.receive({ ...frame, text: "plain \x1b[38;2;1;2;3m<i>red</i>\x1b[0m" });
+	assert.equal(screen.textContent, "plain <i>red</i>");
+	assert.deepEqual((screen.children[1] as Element).style, { color: "#010203" });
 	el("terminal-control").listeners.get("click")!();
 	terminal.receive({ ...attach, type: "terminalState", status: "open", control: "yours" });
 	el("terminal-text").value = "draft";

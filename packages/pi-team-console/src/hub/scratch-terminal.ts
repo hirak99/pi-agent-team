@@ -13,7 +13,8 @@ import { checkTmuxPane, tmuxPaneChecks, type VerifiedTmuxPane } from "./tmux-pan
 const run = promisify(execFile);
 const KEYS = new Set<string>(TERMINAL_KEYS);
 const TMUX_KEY_NAMES = new Map<TerminalKey, string>([["Backspace", "BSpace"], ["Ctrl+C", "C-c"]]);
-const SCREEN_LIMIT = 64 * 1024;
+// Room for color codes; still under the browser socket buffer limit once encoded as JSON.
+const SCREEN_LIMIT = 128 * 1024;
 const NO_PANE = "__pi_team_console_pane_unavailable__";
 const TMUX_OPTIONS = { timeout: 1500, maxBuffer: SCREEN_LIMIT };
 const POLL_MS = 400;
@@ -88,7 +89,7 @@ async function paneCommand(pane: TerminalPane, command: (target: string) => stri
 
 export const tmuxTerminal: TerminalTransport = {
 	capture: async (pane, allowed) => {
-		const text = await paneCommand(pane, (target) => `capture-pane -p -t ${target}`, allowed);
+		const text = await paneCommand(pane, (target) => `capture-pane -p -e -N -t ${target}`, allowed);
 		// Never return a shell screen if Pi left the foreground during capture.
 		if (pane.verified) await checkTmuxPane(pane.verified, pane.pid);
 		return text;

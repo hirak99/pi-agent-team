@@ -1,4 +1,6 @@
-// The browser terminal shows plain-text Pi screen snapshots, not a shell or terminal emulator.
+// The browser terminal shows colored Pi screen snapshots, not a shell or terminal emulator.
+import { ansiRuns, runCss } from "./ansi.js";
+
 const KEYS = new Set(["Up", "Down", "Left", "Right", "Enter", "Escape", "Tab", "Backspace", "Ctrl+C"]);
 const ARROWS = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"]]);
 const encoder = new TextEncoder();
@@ -147,6 +149,17 @@ export class TerminalState {
 	}
 }
 
+// Text nodes and inline styles only: a screen is never interpreted as markup.
+function screenNodes(text) {
+	return ansiRuns(text).map((run) => {
+		if (!Object.keys(run.style).length) return run.text;
+		const span = document.createElement("span");
+		span.textContent = run.text;
+		Object.assign(span.style, runCss(run.style));
+		return span;
+	});
+}
+
 export function createTerminal(send) {
 	const state = new TerminalState(send);
 	const $ = (id) => document.getElementById(id);
@@ -239,8 +252,8 @@ export function createTerminal(send) {
 			const focused = document.activeElement;
 			if (!state.receive(message)) return;
 			if (message.type === "terminalScreen") {
-				// Never interpret a screen as markup. No terminal content enters storage or chat history.
-				screen.textContent = message.text;
+				// No terminal content enters storage or chat history.
+				screen.replaceChildren(...screenNodes(message.text));
 				return;
 			}
 			render();
