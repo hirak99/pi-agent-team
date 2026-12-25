@@ -43,7 +43,14 @@ export class JobStore {
 		const tasks: JobTask[] = [];
 		for (const entry of entries) {
 			if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-			const task = await readJson<JobTask>(join(this.root, entry.name));
+			let task: JobTask;
+			try {
+				task = await readJson<JobTask>(join(this.root, entry.name));
+			} catch (error) {
+				// Another session's cleanup can remove an expired record meanwhile.
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+				throw error;
+			}
 			if (task.session_id !== sessionId) continue;
 			if (task.status === "running") {
 				task.status = "failed";

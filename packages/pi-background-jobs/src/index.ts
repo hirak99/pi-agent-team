@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -9,6 +9,7 @@ import { Type } from "typebox";
 import { formatJobList, formatJobsStatus, jobNotificationText } from "./format.ts";
 import { registerJobStatusApi } from "./status-api.ts";
 import { colorStatus } from "./status-color.ts";
+import { defaultRoot, legacyRoot, moveLegacyRecords, sweepRecords } from "./storage.ts";
 import { JobSupervisor } from "./supervisor.ts";
 import type { JobTask } from "./types.ts";
 
@@ -59,7 +60,9 @@ function jobStatusSummary(task: JobTask) {
 }
 
 export default function backgroundJobsExtension(pi: ExtensionAPI) {
-	const root = process.env.PI_JOBS_DIR ?? join(process.cwd(), ".pi", "jobs");
+	const root = process.env.PI_JOBS_DIR ?? defaultRoot();
+	// Differs from `root` only while a reload keeps a supervisor started by older code.
+	let activeRoot = root;
 	const outputRoot = process.env.PI_JOBS_OUTPUT_DIR ?? temporaryOutputRoot("background-jobs");
 	let sessionId: string | undefined;
 	let statusUi: ExtensionContext["ui"] | undefined;
@@ -131,13 +134,22 @@ export default function backgroundJobsExtension(pi: ExtensionAPI) {
 		const bridge = takeReloadBridge();
 		statusUi = ctx.hasUI ? ctx.ui : undefined;
 		sessionId = nextSessionId;
-		if (bridge && event?.reason === "reload" && bridge.sessionId === nextSessionId && bridge.root === root) {
+		// Never replace the supervisor of the same session on reload: that would stop its jobs.
+		if (bridge && event?.reason === "reload" && bridge.sessionId === nextSessionId) {
 			supervisor = bridge.supervisor;
+			activeRoot = bridge.root;
 			supervisor.rebind(deliver, onStateChange, onError);
 		} else {
 			if (bridge) await bridge.supervisor.shutdown();
+			if (!process.env.PI_JOBS_DIR) {
+				await moveLegacyRecords(legacyRoot(process.cwd()), root, nextSessionId).catch((error: Error) => {
+					onError(new Error(`could not move old job records: ${error.message}`));
+				});
+			}
 			await supervisor.restore(nextSessionId);
 			refreshStatus();
+			// Not awaited: startup should not wait for cleanup.
+			void sweepRecords(root, outputRoot).catch(onError);
 		}
 	});
 
@@ -149,7 +161,7 @@ export default function backgroundJobsExtension(pi: ExtensionAPI) {
 		sessionId = undefined;
 		if (event?.reason === "reload" && previousSessionId) {
 			supervisor.detach();
-			Reflect.set(globalThis, RELOAD_BRIDGE_KEY, { supervisor, sessionId: previousSessionId, root } satisfies JobReloadBridge);
+			Reflect.set(globalThis, RELOAD_BRIDGE_KEY, { supervisor, sessionId: previousSessionId, root: activeRoot } satisfies JobReloadBridge);
 		} else {
 			await supervisor.shutdown();
 		}

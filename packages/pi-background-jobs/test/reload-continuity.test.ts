@@ -249,3 +249,38 @@ test("job_clear validates input and deletes only finished jobs", async (t) => {
 	assert.equal(killed.details.output_path, undefined);
 	assert.equal(killed.details.command, undefined);
 });
+
+test("a reload that changes the storage location keeps running jobs where they are", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-background-jobs-moved-"));
+	const previousRoot = process.env.PI_JOBS_DIR;
+	const previousOutputRoot = process.env.PI_JOBS_OUTPUT_DIR;
+	process.env.PI_JOBS_DIR = join(root, "before");
+	process.env.PI_JOBS_OUTPUT_DIR = join(root, "output");
+	const harnesses: Array<ReturnType<typeof createHarness>> = [];
+	t.after(async () => {
+		for (const harness of harnesses) await harness.shutdown("quit").catch(() => undefined);
+		if (previousRoot === undefined) delete process.env.PI_JOBS_DIR;
+		else process.env.PI_JOBS_DIR = previousRoot;
+		if (previousOutputRoot === undefined) delete process.env.PI_JOBS_OUTPUT_DIR;
+		else process.env.PI_JOBS_OUTPUT_DIR = previousOutputRoot;
+		await rm(root, { recursive: true, force: true });
+	});
+	const first = createHarness(backgroundJobsExtension);
+	harnesses.push(first);
+	await first.start("startup");
+	const id = (await first.call("job_run", { name: "Across", command: "sleep 60" })).details.id;
+	const pid = (await first.call("job_status", { taskId: id })).details.tasks[0].pid;
+	// Two reloads: the second must still know where the first supervisor writes.
+	process.env.PI_JOBS_DIR = join(root, "after");
+	let current = first;
+	for (const specifier of ["../src/index.ts?jobs-moved-1", "../src/index.ts?jobs-moved-2"]) {
+		await current.shutdown("reload");
+		current = createHarness((await import(specifier)).default as typeof backgroundJobsExtension);
+		harnesses.push(current);
+		await current.start("reload");
+		const adopted = (await current.call("job_status", { taskId: id })).details.tasks[0] as JobTask;
+		assert.deepEqual([adopted.status, adopted.pid], ["running", pid]);
+	}
+	await current.call("job_kill", { taskId: id });
+	assert.equal(JSON.parse(await readFile(join(root, "before", SESSION, `${id}.json`), "utf8")).status, "killed");
+});

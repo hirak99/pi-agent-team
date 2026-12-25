@@ -87,7 +87,6 @@ export class JobSupervisor {
 	async restore(sessionId: string): Promise<void> {
 		this.sessionId = sessionId;
 		this.store = new JobStore(jobsDirectory(this.root, sessionId), jobsDirectory(this.outputRoot, sessionId));
-		await this.store.prepare();
 		const tasks = await this.store.restore(sessionId);
 		this.entries.clear();
 		for (const task of tasks) this.entries.set(task.id, newEntry(task, true));
@@ -208,6 +207,8 @@ export class JobSupervisor {
 		if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1)) {
 			throw new Error("timeoutSeconds must be an integer of at least 1");
 		}
+		// Folders appear only for sessions that run a job.
+		await this.store.prepare();
 		const id = randomUUID();
 		const createdAt = new Date().toISOString();
 		const task: JobTask = {

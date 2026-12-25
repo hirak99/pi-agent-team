@@ -82,8 +82,20 @@ jobs remain. Set `NO_COLOR` to disable ANSI styling.
 
 ## Lifecycle and storage
 
-Runtime metadata is stored under `.pi/jobs/<session-id>/` in the launch
-directory. Set `PI_JOBS_DIR` to use a different metadata parent. Output is stored
+Job records are stored under `~/.pi/agent/pi-agent-team/jobs/<session-id>/`
+(under `PI_CODING_AGENT_DIR` if set), and only for sessions that run a job. Set
+`PI_JOBS_DIR` to use a different metadata parent.
+
+Records of jobs finished more than 30 days ago are deleted with their output.
+The first session to start each day does this; there is no timer. Running jobs
+are never deleted. Files saved with `job_export` are not touched.
+
+Versions up to 0.1 kept records in `.pi/jobs/` in the launch directory. Each
+session moves its own when it next starts. A `/reload` with the update keeps
+using the old folder, so running jobs carry on; the move happens at the next full
+restart. See [ADR 0003](../../docs/adr/0003-job-record-storage.md).
+
+Output is stored
 under `${os.tmpdir()}/pi-<username>/background-jobs/<session-id>/`; the private
 per-user root is mode `0700` and output files are mode `0600`. Set
 `PI_JOBS_OUTPUT_DIR` only when an explicit alternate output parent is needed.
