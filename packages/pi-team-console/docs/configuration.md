@@ -295,8 +295,10 @@ directories. Changes affect new sessions only; existing workspaces are not moved
 
 Other optional `sessionControls` settings:
 
-- `enabled: false` turns off both controls. `users: ["operator"]` further
-  restricts them to named console users who also have ephemeral `chat` access.
+- `enabled: false` turns off both controls, and the
+  [Start button for offline agents](using-the-console.md#start-an-offline-agent).
+  `users: ["operator"]` further restricts the two controls to named console users
+  who also have ephemeral `chat` access.
 - `profiles` replaces Scratch with fixed `{ "id", "label", "cwd" }` entries.
   `profiles: []` permits close but not start. The browser cannot pass a command,
   path, or Pi arguments. Custom directories must be trusted by Pi to avoid

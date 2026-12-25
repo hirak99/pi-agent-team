@@ -103,6 +103,16 @@ function runPill(a, kind, extra, text) {
 	return `<span class="pill${extra ? ` ${extra}` : ""}${tappable ? " run" : ""}${store.runOpen === kind ? " open" : ""}"${attrs} title="${esc(titleFor(a, kind))}">${esc(text)}</span>`;
 }
 
+/** The status of an offline agent, with a Start button where the viewer may use it. */
+function startPills(a) {
+	const button = (text) => `<button type="button" class="pill start" data-start-agent="${esc(a.key)}">${text}</button>`;
+	if (a.start === "starting") return ['<span class="pill waiting">Starting…</span>'];
+	if (a.start === "failed") return ['<span class="pill blocked">Did not connect. Check the host.</span>', button("Retry")];
+	const offline = '<span class="pill">● Offline</span>';
+	if (a.start === "running") return [offline, '<span class="pill">Running, but not connected to the Console</span>'];
+	return a.start === "ready" ? [offline, button("▶ Start")] : [offline];
+}
+
 function renderStatus() {
 	const a = selectedAgent();
 	const pills = [];
@@ -112,7 +122,7 @@ function renderStatus() {
 		else if (a.state === "busy") pills.push(`<span class="pill busy">● Working${a.activity ? ` · ${esc(a.activity)}` : ""}</span>`);
 		else if (a.state === "waiting") pills.push(runPill(a, "subagents", "waiting", `◌ ${waitingText(a).replace(/^waiting/, "Waiting")}`));
 		else if (a.state === "idle") pills.push(`<span class="pill idle">● Idle${a.idleSince ? ` · ${esc(dur(a.idleSince))}` : ""}</span>`);
-		else pills.push('<span class="pill">● Offline</span>');
+		else pills.push(...startPills(a));
 		for (const kind of ["jobs", "watches", "subagents", "tasks"]) {
 			if (a[KINDS[kind].count] > 0) {
 				const label = kind === "subagents" ? subagentCountText(a) : countText(a, kind);
@@ -228,6 +238,10 @@ function handle(m) {
 			modelPicker.receive(m);
 			break;
 		case "sessionControlResult":
+			if (m.action === "resume") {
+				if (!m.ok) toast(m.error || "The agent could not be started.");
+				break;
+			}
 			sessionControls.receive(m);
 			break;
 		case "reloadAgents":
@@ -531,6 +545,10 @@ function wire() {
 	initViewport();
 	initReading();
 	initRunning(renderStatus);
+	$("status-pills").addEventListener("click", (event) => {
+		const key = event.target.closest("[data-start-agent]")?.dataset.startAgent;
+		if (key && !send({ type: "startAgent", requestId: `sa-${Date.now().toString(36)}`, agentKey: key })) toast("Not connected. Try again after reconnecting.");
+	});
 	initStats();
 	initPush((key) => requestAgent(key));
 	// Send the detach on the old chat attachment before selectAgent opens the next chat.

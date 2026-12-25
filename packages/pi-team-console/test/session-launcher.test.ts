@@ -70,10 +70,10 @@ async function tmuxQueryFixture(t: TestContext, query: string, prefix = "pi-tmux
 	return {
 		scratchRoot,
 		async calls() { return (await readFile(`${tmuxPath}.calls`, "utf8")).trim().split("\n"); },
-		launch: () => launchSession({
+		launch: (resume?: { cwd: string }) => launchSession({
 			paths,
 			settings: { ...DEFAULT_SESSION_CONTROLS, scratchRoot, piPath: process.execPath, tmuxPath },
-			profile: SCRATCH_PROFILE, key, authorized: () => true,
+			profile: resume ? { id: "agent", label: "Agent", cwd: resume.cwd } : SCRATCH_PROFILE, key, authorized: () => true, ...(resume ? { resume: true } : {}),
 		}),
 	};
 }
@@ -87,6 +87,16 @@ test("tmux's stale-socket response for the queried socket does not block a launc
 	assert.equal(calls.length, 2);
 	assert.match(calls[0]!, /list-sessions/);
 	assert.ok(calls[1]!.includes("new-session") && calls[1]!.includes(`pi-${key}`));
+});
+
+test("restarting an agent resumes its session through the user's shell, outside the new-session limit", { skip: !process.getuid?.() }, async (t) => {
+	const fixture = await tmuxQueryFixture(t, "printf 'pi-a\\npi-b\\npi-c\\npi-d\\n'; exit 0");
+	await assert.rejects(fixture.launch(), /session limit/);
+	await fixture.launch({ cwd: fixture.scratchRoot });
+	const command = (await fixture.calls()).at(-1)!;
+	assert.match(command, new RegExp(`new-session .*-s agent-${key} -c `));
+	assert.match(command, new RegExp(`-[il]+c exec "\\$@" pi-agent \\S+ --session ${key} -e `));
+	assert.doesNotMatch(command, /--session-id/);
 });
 
 for (const [reason, query, prefix] of [

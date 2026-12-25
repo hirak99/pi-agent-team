@@ -27,6 +27,8 @@ export interface SessionLaunch {
 	key: string;
 	/** Check again immediately before spawning, after any asynchronous preflight. */
 	authorized: () => boolean;
+	/** Open the existing Pi session `key` in the profile's directory, instead of creating one. */
+	resume?: boolean;
 }
 
 function safeTmuxPath(path: string): boolean {
@@ -84,7 +86,7 @@ async function createScratch(root: string, key: string, authorized: () => boolea
 }
 
 /** A dedicated tmux server; never share a socket or config with interactive tmux. */
-export async function launchSession({ paths, settings, profile, key, authorized }: SessionLaunch): Promise<void> {
+export async function launchSession({ paths, settings, profile, key, authorized, resume }: SessionLaunch): Promise<void> {
 	const { tmuxPath, maxSessions } = settings;
 	const home = homedir();
 	const fixedCwd = "cwd" in profile ? profile.cwd : undefined;
@@ -138,21 +140,28 @@ export async function launchSession({ paths, settings, profile, key, authorized 
 				throw new SessionLaunchError("The session launcher socket could not be queried. Check the host before retrying.");
 			}
 		}
-		const sessions = stdout.trim() ? stdout.trim().split("\n") : [];
-		if (sessions.length >= maxSessions) throw new SessionLaunchError("The console's running session limit has been reached.");
+		// The limit is for new sessions; restarted agents ("agent-") do not count towards it.
+		const sessions = stdout.split("\n").filter((name) => name.startsWith("pi-"));
+		if (!resume && sessions.length >= maxSessions) throw new SessionLaunchError("The console's running session limit has been reached.");
 	}
 	if (!authorized()) throw new SessionLaunchError("Permission to start sessions changed.");
 	const cwd = fixedCwd ?? await createScratch(root, key, authorized);
-	const args = [...tmux, "new-session", "-d", "-E", "-s", `pi-${key}`, "-c", cwd,
+	// With multiple command arguments tmux execs them directly, not through a shell. A restarted
+	// agent goes through the user's shell on purpose, to get the PATH and variables it had
+	// when started by hand; the arguments are passed on as they are.
+	const shell = /\/(bash|zsh)$/.test(env.SHELL ?? "") && safeTmuxPath(env.SHELL!) ? [env.SHELL!, "-ilc"] : ["/bin/sh", "-lc"];
+	const command = resume
+		? [...shell, 'exec "$@"', "pi-agent", piPath, "--session", key, "-e", bridge]
+		: [piPath, "--session-id", key, "-e", bridge];
+	const args = [...tmux, "new-session", "-d", "-E", "-s", `${resume ? "agent" : "pi"}-${key}`, "-c", cwd,
 		...paneEnv.flatMap((item) => ["-e", item]),
-		// With multiple command arguments tmux execs Pi directly, not through a shell.
-		piPath, "--session-id", key, "-e", bridge];
+		...command];
 	if (!authorized()) throw new SessionLaunchError("Permission to start sessions changed.");
 	try {
 		if (process.env.INVOCATION_ID) {
 			// Detach the tmux server from the hub's service cgroup. Otherwise a
 			// hub-only restart would terminate any sessions it had launched.
-			await run("/usr/bin/systemd-run", ["--user", "--scope", "--collect", "--quiet", `--unit=pi-team-console-${key}`, tmuxPath, ...args], { ...COMMAND_OPTIONS, env });
+			await run("/usr/bin/systemd-run", ["--user", "--scope", "--collect", "--quiet", `--unit=pi-team-console-${key}${resume ? `-${Date.now().toString(36)}` : ""}`, tmuxPath, ...args], { ...COMMAND_OPTIONS, env });
 		} else {
 			await run(tmuxPath, args, { ...COMMAND_OPTIONS, env });
 		}

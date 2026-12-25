@@ -338,6 +338,17 @@ hub, reload each agent’s bridge once to enable the picker for that agent.
 
 An operator can [limit model switches per user](configuration.md#limit-model-switches-per-user).
 
+## Start an offline agent
+
+An offline team agent has a **▶ Start** button for anyone who may chat with it.
+It reopens that agent's Pi session in its own folder, inside the Console's tmux,
+through your shell (so it gets your usual `PATH` and variables). Reach it from the
+**Terminal** tab. Its watches resume, so it may start working right away.
+
+No button is offered while the agent's Pi process is still running but not
+connected to the Console: two copies would write to the same session file.
+`sessionControls.enabled: false` turns the button off.
+
 ## Start and close unregistered sessions
 
 When ephemerals are enabled, users with ephemeral `chat` access can start and

@@ -63,6 +63,7 @@ import type { PushSender } from "./push.ts";
 import { HubStore, STALE_AGENT_TTL_MS, WEB_SEND_CLOCK_SKEW_MS, WEB_SEND_TTL_MS, cardPreviewOf, isValidAgentKey, previewOf, replyExcerpt, type KnownAgent } from "./store.ts";
 import type { RegistryAgent, RegistrySource } from "./registry.ts";
 import { launchSession, SessionLaunchError } from "./session-launcher.ts";
+import { agentProcessRunning } from "./agent-process.ts";
 import { parseTmuxHint } from "../tmux.ts";
 import { isScratchId, TerminalViews, tmuxTerminal, type TerminalTransport } from "./scratch-terminal.ts";
 import { resolveTmuxPane, type VerifiedTmuxPane } from "./tmux-pane.ts";
@@ -79,6 +80,8 @@ const OLDER_PAGE = 100;
 const MODEL_REQUEST_TIMEOUT_MS = 12_000;
 const MAX_PENDING_MODEL_REQUESTS_PER_BROWSER = 4;
 const SESSION_START_TIMEOUT_MS = 12_000;
+/** A restarted agent loads its whole session before it connects. */
+const AGENT_START_TIMEOUT_MS = 60_000;
 const SESSION_CLOSE_TIMEOUT_MS = 7000;
 const MAX_SESSION_REQUEST_IDS = 64;
 const MAX_TERMINAL_BUFFERED_BYTES = 256 * 1024;
@@ -141,6 +144,7 @@ export interface HubOptions {
 	pushHosts?: readonly string[];
 	/** Tests can simulate the exact launch/bridge handshake without creating a terminal. */
 	sessionLaunch?: typeof launchSession;
+	agentStartTimeoutMs?: number;
 	/** Tests can exercise the browser and ACL flow without a live tmux pane. */
 	terminalTransport?: TerminalTransport;
 	/** The Worklist database behind the Tasks page; tests point this at a disposable one. */
@@ -300,6 +304,10 @@ export class Hub {
 	private readonly reloadPreviews = new WeakMap<BrowserConn, { id: string; expiresAt: number; targets: ReloadTarget[] }>();
 	private pendingModels = new Map<string, PendingModelRequest>();
 	private startingSession: { key: string; ready: (connected: boolean) => void } | undefined;
+	/** Team agents being restarted, or that never connected after it. */
+	private agentStarts = new Map<string, { state: "starting" | "failed"; timer?: NodeJS.Timeout }>();
+	/** Registered agents whose Pi process is still there, as of the last registry read. */
+	private runningAgents = new Set<string>();
 	private pendingCloses = new Map<string, PendingSessionClose>();
 	private acceptedCloses = new Map<string, WebSocket>();
 	private sendingPrompts = new Map<string, number>();
@@ -674,6 +682,8 @@ export class Hub {
 		this.reloadQueue.close();
 		this.terminal.stop();
 		this.startingSession?.ready(false);
+		for (const start of this.agentStarts.values()) clearTimeout(start.timer);
+		this.agentStarts.clear();
 		for (const pending of this.pendingCloses.values()) pending.finish("The hub is stopping.");
 		for (const timer of [this.heartbeat, this.registryTimer, this.agentsTimer, this.pruneTimer, this.ephemeralTimer]) if (timer) clearTimeout(timer);
 		this.stats.stop();
@@ -743,8 +753,15 @@ export class Hub {
 		}
 		const recovered = !this.registryHealthy;
 		this.registryHealthy = true;
+		// A process can exit without the registry changing.
+		const running = new Set(agents.filter((agent) => agent.status !== "deleted" && agentProcessRunning(agent.pid, agent.cwd)).map((agent) => agent.sessionId));
+		const exited = running.size !== this.runningAgents.size || [...running].some((key) => !this.runningAgents.has(key));
+		this.runningAgents = running;
 		const signature = JSON.stringify(agents);
-		if (signature === this.registrySignature && !recovered) return;
+		if (signature === this.registrySignature && !recovered) {
+			if (exited && notify) this.scheduleAgents();
+			return;
+		}
 		this.registrySignature = signature;
 		this.registry = new Map(agents.filter((agent) => agent.status !== "deleted").map((agent) => [agent.sessionId, agent]));
 		const archived = new Map<string, Set<string>>();
@@ -1365,6 +1382,7 @@ export class Hub {
 			...(reg ? { registryId: reg.registryId } : known?.registryId ? { registryId: known.registryId } : {}),
 			state,
 			connected: Boolean(live),
+			...(!live && reg && this.canStartAgent(user, key) ? { start: this.agentStarts.get(key)?.state ?? (this.occupied(reg) ? "running" as const : "ready" as const) } : {}),
 			...(live?.teamTools !== undefined ? { teamTools: live.teamTools } : {}),
 			...(status?.waitingForInput === true ? { waitingForInput: true } : {}),
 			...(live?.asks.length && this.canChat(user, key) ? { asks: live.asks.length } : {}),
@@ -1687,6 +1705,8 @@ export class Hub {
 			this.terminal.validate();
 			this.scheduleEphemeralExpiry();
 			this.send(ws, { type: "welcome", protocol: PROTOCOL_VERSION, capabilities: { asks: true, ...(this.mermaid ? { mermaid: true as const } : {}) } });
+			clearTimeout(this.agentStarts.get(message.sessionId)?.timer);
+			this.agentStarts.delete(message.sessionId);
 			if (this.startingSession?.key === message.sessionId && message.ephemeral === true && !reg && this.activeAgent(message.sessionId)?.ws === ws) {
 				this.startingSession.ready(true);
 			}
@@ -2088,6 +2108,65 @@ export class Hub {
 		const { access, users, sessionControls = DEFAULT_SESSION_CONTROLS } = this.options.config;
 		return !this.stopped && this.registryHealthy && this.ephemeralPolicy.enabled && sessionControls.enabled && Object.hasOwn(users, user) &&
 			(sessionControls.users === undefined || sessionControls.users.includes(user)) && levelFor(access, user, undefined, Object.keys(users).length) === "chat";
+	}
+
+	/** Anyone who may chat with a team agent may start it again, unless session controls are off. */
+	private canStartAgent(user: string, key: string): boolean {
+		const { users, sessionControls = DEFAULT_SESSION_CONTROLS } = this.options.config;
+		return !this.stopped && this.registryHealthy && sessionControls.enabled && Object.hasOwn(users, user) &&
+			this.registry.has(key) && this.canChat(user, key);
+	}
+
+	/** Its recorded process is there, and is not one that has moved on to another connected session. */
+	private occupied(agent: RegistryAgent): boolean {
+		return this.runningAgents.has(agent.sessionId) && ![...this.live.values()].some((live) => live.pid === agent.pid);
+	}
+
+	private async handleStartAgent(browser: BrowserConn, request: Extract<BrowserToHub, { type: "startAgent" }>): Promise<void> {
+		const user = browser.user.id;
+		const { requestId, agentKey: key } = request;
+		if (typeof requestId !== "string" || !/^[\w-]{1,80}$/.test(requestId) || browser.sessionRequests.has(requestId)) return;
+		browser.sessionRequests.add(requestId);
+		if (browser.sessionRequests.size > MAX_SESSION_REQUEST_IDS) browser.sessionRequests.delete(browser.sessionRequests.values().next().value!);
+		const respond = (error?: string): void => {
+			if (this.browserAuthenticated(browser)) this.send(browser.ws, { type: "sessionControlResult", requestId, action: "resume", ok: !error, ...(error ? { error } : { agentKey: key }) });
+		};
+		await this.syncRegistry();
+		const refusal = (): string | undefined => {
+			const agent = isValidAgentKey(key) ? this.registry.get(key) : undefined;
+			if (!this.browserAuthenticated(browser) || !agent || !this.canStartAgent(user, key)) return "You can't start that agent.";
+			if (this.live.has(key)) return "It is already connected.";
+			// Checked afresh: two Pi processes writing one session file would damage it.
+			if (agentProcessRunning(agent.pid, agent.cwd) && ![...this.live.values()].some((live) => live.pid === agent.pid)) return "Its Pi process is still running.";
+			return undefined;
+		};
+		const refused = refusal();
+		if (refused) return respond(refused);
+		if (this.agentStarts.get(key)?.state === "starting") return respond("It is already starting.");
+		if ([...this.agentStarts.values()].filter((start) => start.state === "starting").length >= 8) return respond("Wait for the other agents to start.");
+		const { cwd } = this.registry.get(key)!;
+		const start: { state: "starting" | "failed"; timer?: NodeJS.Timeout } = { state: "starting" };
+		this.agentStarts.set(key, start);
+		this.scheduleAgents();
+		try {
+			const settings = this.options.config.sessionControls ?? DEFAULT_SESSION_CONTROLS;
+			const launchSettings = JSON.stringify(settings);
+			const authorized = () => !refusal() && JSON.stringify(this.options.config.sessionControls ?? DEFAULT_SESSION_CONTROLS) === launchSettings;
+			await (this.options.sessionLaunch ?? launchSession)({ paths: this.options.paths, settings, profile: { id: "agent", label: "Agent", cwd }, key, authorized, resume: true });
+		} catch (error) {
+			if (this.agentStarts.get(key) === start) this.agentStarts.delete(key);
+			this.scheduleAgents();
+			return respond(error instanceof SessionLaunchError ? error.message : "The agent could not be started.");
+		}
+		// The bridge's hello clears this; it may already have.
+		if (this.agentStarts.get(key) === start) {
+			start.timer = setTimeout(() => {
+				start.state = "failed";
+				this.scheduleAgents();
+			}, this.options.agentStartTimeoutMs ?? AGENT_START_TIMEOUT_MS);
+			start.timer.unref();
+		}
+		respond();
 	}
 
 	private sessionClosing(key: string): boolean {
@@ -2492,6 +2571,9 @@ export class Hub {
 			case "startSession":
 			case "closeSession":
 				await this.handleSessionControl(browser, message);
+				return;
+			case "startAgent":
+				await this.handleStartAgent(browser, message);
 				return;
 			case "modelCatalog":
 			case "modelApply":

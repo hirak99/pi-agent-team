@@ -333,6 +333,11 @@ export interface AgentSummary {
 	state: AgentState;
 	/** True while the bridge is connected, i.e. the chat can reach the agent. */
 	connected: boolean;
+	/**
+	 * Offline team agents, for viewers who may start them. "running" means its Pi process is
+	 * still there although it is not connected, so it must not be started again.
+	 */
+	start?: "ready" | "starting" | "failed" | "running";
 	/** Set while connected: whether the session has the team tools of the core extensions. */
 	teamTools?: boolean;
 	/** A live Pi prompt is open, independently of turn or subagent state. */
@@ -572,7 +577,7 @@ export type HubToBrowser =
 	| { type: "modelSwitchPolicy"; revision?: string }
 	| { type: "hello"; user: UserInfo; protocol: number; /** Display names of every user, keyed by id, to label marks set by others. */ users?: Record<string, string>; modelFavorites?: ModelPreset[]; modelSwitchRevision?: string; sendClock?: number }
 	| { type: "agents"; agents: AgentSummary[]; teams: string[]; teamLayout?: TeamLayoutGroup[]; sessionControls?: { profiles: Array<{ id: string; label: string }> } }
-	| { type: "sessionControlResult"; requestId: string; action: "start" | "close"; ok: boolean; agentKey?: string; error?: string }
+	| { type: "sessionControlResult"; requestId: string; action: "start" | "close" | "resume"; ok: boolean; agentKey?: string; error?: string }
 	| { type: "stats"; sources: StatSource[] }
 	| { type: "toolUpdate"; agentKey: string; messageId: string; tool: ToolInfo }
 	| {
@@ -604,6 +609,7 @@ export type BrowserToHub =
 	| ReloadAgentsRequest
 	| (ModelRequest & { agentKey: string })
 	| { type: "startSession"; requestId: string; profileId: string }
+	| { type: "startAgent"; requestId: string; agentKey: string }
 	| { type: "closeSession"; requestId: string; agentKey: string }
 	| { type: "modelFavorite"; preset: ModelPreset; on: boolean }
 	| { type: "refreshStats" }

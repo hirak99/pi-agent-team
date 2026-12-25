@@ -10,6 +10,8 @@ export interface RegistryAgent {
 	name: string;
 	teams: string[];
 	cwd: string;
+	/** The Pi process that last registered; it may have exited. */
+	pid?: number;
 	/** Deleted entries confirm an archive transition; they are not listed as team agents. */
 	status: "active" | "inactive" | "deleted";
 }
@@ -31,6 +33,7 @@ export function teamRegistrySource(root: string = defaultTeamDir()): RegistrySou
 			name: agent.name,
 			teams: agent.teams ?? [],
 			cwd: agent.cwd,
+			pid: agent.pid,
 			status: agent.status,
 		}));
 	}, { root: store.root });
