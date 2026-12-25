@@ -44,7 +44,10 @@ async function fixture(t: TestContext) {
 	const changes: { sessionId: string; result: ReturnType<typeof resolve> }[] = [];
 	bus.on("pi-agentic-team:identity-changed:v1", (event) => {
 		const { sessionId } = event as { sessionId: string };
-		changes.push({ sessionId, result: resolve(sessionId) });
+		const result = resolve(sessionId);
+		// A later change rejects an older lookup, and only the latest ones are awaited here.
+		result?.catch(() => undefined);
+		changes.push({ sessionId, result });
 	});
 	function startable(sessionId = SESSION, entries: unknown[] = []) {
 		const lifecycle = new Map<string, (event: unknown, ctx: ExtensionContext) => Promise<unknown>>();
