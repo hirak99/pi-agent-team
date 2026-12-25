@@ -203,27 +203,3 @@ test("favorites preserve optional thinking, wait for a server update, and can be
 	assert.equal(state.favorites.length, 0);
 	assert.equal(state.cache.size, 0);
 });
-
-test("a scoped session lists its scope until all models are asked for, and reopens scoped", () => {
-	const { state, open, last, catalogReply } = setup();
-	const outside = { ...secondary, outOfScope: true };
-	open();
-	assert.equal(state.hasScope, false);
-	state.refresh();
-	state.receive(catalogReply({ models: [primary, outside] }));
-	assert.equal(state.hasScope, true);
-	assert.deepEqual([...state.catalog.keys()], [primary.ref]);
-	assert.equal(state.stage(secondary.ref), false);
-	assert.equal(state.showAll(true), true);
-	assert.deepEqual([...state.catalog.keys()], [primary.ref, secondary.ref]);
-	assert.equal(state.stage(secondary.ref), true);
-	assert.equal(state.showAll(false), true);
-	assert.equal(state.panel.draft, null, "a hidden model is not left staged");
-	state.showAll(true);
-	state.stage(secondary.ref);
-	assert.equal(state.apply(), true);
-	assert.deepEqual(last().preset, { ref: secondary.ref });
-	state.close();
-	state.open();
-	assert.equal(state.allModels, false);
-});

@@ -602,7 +602,7 @@ test("a model switch does not interrupt a turn started during the refresh", { ti
 	});
 });
 
-test("the model picker marks models outside the session scope and supported thinking levels, then confirms what Pi applied", async () => {
+test("the model picker lists every usable model whatever the scope, with supported thinking levels, then confirms what Pi applied", async () => {
 	await withExtension(async ({ browser, fake, ctx }) => {
 		const sonnet = { provider: "anthropic", id: "sonnet", name: "Sonnet", reasoning: true, thinkingLevelMap: { max: "max", low: null } };
 		const other = { provider: "test", id: "other", name: "Other", reasoning: false };
@@ -623,9 +623,9 @@ test("the model picker marks models outside the session scope and supported thin
 		assert.ok(list.ok);
 		assert.equal(list.stale, true);
 		assert.deepEqual(list.current, { ref: "anthropic/sonnet", thinking: "medium" });
-		assert.deepEqual(list.models.map((m) => [m.ref, m.thinkingLevels, m.outOfScope]), [
-			["anthropic/sonnet", ["off", "minimal", "medium", "high", "max"], undefined], ["test/other", ["off"], undefined],
-			["test/not-scoped", ["off", "minimal", "low", "medium", "high"], true],
+		assert.deepEqual(list.models.map((m) => [m.ref, m.thinkingLevels]), [
+			["anthropic/sonnet", ["off", "minimal", "medium", "high", "max"]], ["test/other", ["off"]],
+			["test/not-scoped", ["off", "minimal", "low", "medium", "high"]],
 		]);
 
 		const apply = (requestId: string, preset: { ref: string; thinking?: string }) => {

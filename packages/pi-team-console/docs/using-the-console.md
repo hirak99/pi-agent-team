@@ -322,10 +322,8 @@ hub does not retry it automatically. There is no force option.
 ## Choose a model and thinking level
 
 Click the model chip on a connected agent you can chat with. The picker refreshes
-that agent’s catalog and groups models by provider. If the session has a Pi model
-scope (`/scoped-models`, `enabledModels` or `--models`), the list opens on
-**Scoped**; **All models** lists every model that session can use. Per-user
-`modelSwitch` limits apply to both.
+that agent’s catalog and lists every model the session can use, grouped by
+provider. A Pi model scope does not limit this list.
 If a refresh fails, the picker warns that the list may be stale. Choose a model
 and, optionally, one of its supported thinking levels. **Apply** changes only the
 current session. You can browse while the agent is busy, but must wait until it

@@ -832,10 +832,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			try {
 				const stale = !(await refreshModelCatalog(ctx.modelRegistry));
 				if (client !== connection) return;
-				const models = pickerModels(ctx).slice(0, MAX_MODEL_OPTIONS).flatMap(({ model, outOfScope }) => {
-					const option = modelOption(model);
-					return option ? [outOfScope ? { ...option, outOfScope } : option] : [];
-				});
+				const models = pickerModels(ctx).slice(0, MAX_MODEL_OPTIONS).flatMap((model) => modelOption(model) ?? []);
 				const current = currentPreset(ctxRef?.model, pi.getThinkingLevel());
 				send({ type: "modelCatalogResult", requestId, ok: true, models, stale, ...(current ? { current } : {}) });
 			} catch {
@@ -850,8 +847,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		if (!preset) return fail("Invalid model preset.");
 		applyingModel = true;
 		try {
-			// The scope only narrows the list; "All models" may pick anything usable.
-			const model = pickerModels(ctx).find((entry) => modelRef(entry.model) === preset.ref)?.model;
+			const model = pickerModels(ctx).find((entry) => modelRef(entry) === preset.ref);
 			if (!model) return fail("This model is not available for this agent.");
 			if (preset.thinking !== undefined && !thinkingLevels(model).includes(preset.thinking)) return fail("This model does not support the chosen thinking level.");
 			const old = currentPreset(ctx.model, pi.getThinkingLevel());

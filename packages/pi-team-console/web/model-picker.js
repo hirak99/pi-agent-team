@@ -26,7 +26,6 @@ export function createModelPicker(send, onCurrent, toast) {
 	const favorite = $("model-favorite");
 	const apply = $("model-apply");
 	const refresh = $("model-refresh");
-	const scope = $("model-scope");
 	let renderedList = [];
 	let renderedLevels = [];
 	let renderedSelection = [];
@@ -241,8 +240,6 @@ export function createModelPicker(send, onCurrent, toast) {
 		favorite.title = full ? fullNotice : "";
 		favorite.setAttribute("aria-disabled", String(full || !draft || (!saved && (!model || levelUnavailable))));
 		apply.setAttribute("aria-disabled", String(!state.canApply));
-		scope.hidden = !state.hasScope;
-		for (const button of scope.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "all") === state.allModels));
 		refresh.setAttribute("aria-disabled", String(Boolean(state.pendingApply || p.request)));
 		position();
 	}
@@ -252,13 +249,6 @@ export function createModelPicker(send, onCurrent, toast) {
 		renderPanel();
 		if (restore && !chip.hidden) chip.focus({ preventScroll: true });
 	}
-
-	scope.addEventListener("click", (event) => {
-		const button = event.target.closest("[data-scope]");
-		if (!button || !state.showAll(button.dataset.scope === "all")) return;
-		renderPanel();
-		list.scrollTop = 0;
-	});
 
 	chip.addEventListener("click", (event) => {
 		if (state.panel) return close(true);
