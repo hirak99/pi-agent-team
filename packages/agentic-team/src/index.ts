@@ -111,7 +111,7 @@ function modelReference(model: ExtensionContext["model"]): string | undefined {
 const HIERARCHY_NOTE = "`leads` and `reports_to` show the hierarchy the user set in the Console, when available. They do not grant permissions or change who owns a task.";
 
 export default function teamExtension(pi: ExtensionAPI) {
-	const store = new TeamStore(process.env.PI_TEAM_DIR ?? join(homedir(), ".pi", "agentic-team"));
+	const store = new TeamStore(process.env.PI_TEAM_DIR?.trim() || join(homedir(), ".pi", "agentic-team"));
 	const nameOwner = {};
 	let selfAgentId: string | undefined;
 	let selfInstanceId: string | undefined;
