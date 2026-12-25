@@ -243,6 +243,7 @@ main { grid-column:2; grid-row:4; display:grid; grid-template-columns:minmax(0,1
 .chead-scroll > *, .chead-details > * { flex:none; }
 .chead-details { display:contents; }
 .session-close { flex:none; white-space:nowrap; }
+.quit-warnings, .session-action.quit-confirm { color:var(--blocked-text); }
 .chead .sline { display:none; }
 .chead h1 { font-size:17px; margin:0; min-width:0; }
 .chead .orig { font-size:13px; }

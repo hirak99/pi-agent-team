@@ -80,6 +80,8 @@ const OLDER_PAGE = 100;
 const MODEL_REQUEST_TIMEOUT_MS = 12_000;
 const MAX_PENDING_MODEL_REQUESTS_PER_BROWSER = 4;
 const SESSION_START_TIMEOUT_MS = 12_000;
+/** After this, a session that accepted a quit but is still there gets its controls back. */
+const QUIT_EXIT_TIMEOUT_MS = 10_000;
 /** A restarted agent loads its whole session before it connects. */
 const AGENT_START_TIMEOUT_MS = 60_000;
 const SESSION_CLOSE_TIMEOUT_MS = 7000;
@@ -180,6 +182,7 @@ interface PendingSessionClose {
 	id: string;
 	bridge: WebSocket;
 	finish: (error?: string) => void;
+	quit: boolean;
 }
 
 interface PendingModelRequest {
@@ -1428,6 +1431,7 @@ export class Hub {
 			if (agent.ephemeral && (names.get(agent.name) ?? 0) > 1) agent.name += ` · ${agent.key.slice(-8)}`;
 			agent.access = this.canChat(user, agent.key) ? "chat" : "view";
 			if (this.closeCandidate(user, agent.key)) agent.canCloseSession = true;
+			if (this.quitCandidate(user, agent.key)) agent.canQuit = true;
 			if (this.terminalCandidate(user, agent.key)) agent.terminal = true;
 		}
 		const teams = [...new Set(agents.flatMap((agent) => agent.teams))].sort((a, b) => a.localeCompare(b));
@@ -2185,25 +2189,41 @@ export class Hub {
 		return live;
 	}
 
-	private async handleSessionControl(browser: BrowserConn, request: Extract<BrowserToHub, { type: "startSession" | "closeSession" }>): Promise<void> {
+	/**
+	 * Who may quit a connected session: for a team agent, whoever could start it again;
+	 * for another session, whoever may close it. Being busy does not matter.
+	 */
+	private quitCandidate(user: string, key: string): LiveAgent | undefined {
+		if (this.stopped || (this.options.registry && !this.registryHealthy) || this.pendingCloses.has(key) || this.sessionClosing(key) ||
+			!this.canChat(user, key)) return undefined;
+		const live = this.activeAgent(key);
+		if (!live || live.ws.readyState !== WebSocket.OPEN || live.status.sessionQuit !== true) return undefined;
+		if (this.registry.has(key)) return this.canStartAgent(user, key) ? live : undefined;
+		return live.ephemeral && this.canManageSessions(user) ? live : undefined;
+	}
+
+	private async handleSessionControl(browser: BrowserConn, request: Extract<BrowserToHub, { type: "startSession" | "closeSession" | "quitSession" }>): Promise<void> {
 		const user = browser.user.id;
 		const { requestId } = request;
 		if (typeof requestId !== "string" || !/^[\w-]{1,80}$/.test(requestId) || browser.sessionRequests.has(requestId)) return;
 		browser.sessionRequests.add(requestId);
 		if (browser.sessionRequests.size > MAX_SESSION_REQUEST_IDS) browser.sessionRequests.delete(browser.sessionRequests.values().next().value!);
-		const action = request.type === "startSession" ? "start" : "close";
+		const action = request.type === "startSession" ? "start" : request.type === "closeSession" ? "close" : "quit";
 		const respond = (error?: string, agentKey?: string): void => {
 			if (this.browserAuthenticated(browser)) this.send(browser.ws, { type: "sessionControlResult", requestId, action, ok: !error, ...(error ? { error } : {}), ...(agentKey ? { agentKey } : {}) });
 		};
-		if (!this.canManageSessions(user)) return respond("You don't have permission to manage ephemeral sessions.");
+		// Quitting has its own rule per session, checked below.
+		const permitted = () => action === "quit" || this.canManageSessions(user);
+		if (!permitted()) return respond("You don't have permission to manage ephemeral sessions.");
 		await this.syncRegistry();
-		if (!this.browserAuthenticated(browser) || !this.canManageSessions(user)) return respond("Permission to manage sessions changed.");
+		if (!this.browserAuthenticated(browser) || !permitted()) return respond("Permission to manage sessions changed.");
 
-		if (request.type === "closeSession") {
+		if (request.type !== "startSession") {
+			const quit = request.type === "quitSession";
 			const key = request.agentKey;
 			if (!isValidAgentKey(key)) return respond("Unknown session.");
-			const agent = this.closeCandidate(user, key);
-			if (!agent) return respond("That session can't be closed. It must be an idle, connected ephemeral session with an updated bridge.");
+			const agent = quit ? this.quitCandidate(user, key) : this.closeCandidate(user, key);
+			if (!agent) return respond(quit ? "That session can't be quit from here." : "That session can't be closed. It must be an idle, connected ephemeral session with an updated bridge.");
 			if (this.pendingCloses.size >= 8) return respond("Wait for pending closes to finish.");
 			const error = await new Promise<string | undefined>((resolveClose) => {
 				const id = randomUUID();
@@ -2215,12 +2235,12 @@ export class Hub {
 				};
 				const timer = setTimeout(() => finish("No shutdown confirmation. Check the session before retrying."), SESSION_CLOSE_TIMEOUT_MS);
 				timer.unref();
-				this.pendingCloses.set(key, { id, bridge: agent.ws, finish });
+				this.pendingCloses.set(key, { id, bridge: agent.ws, finish, quit });
 				this.terminal.validate();
 				this.scheduleAgents();
-				this.send(agent.ws, { type: "sessionClose", requestId: id, expiresAt: Date.now() + SESSION_CLOSE_TIMEOUT_MS - 500 });
+				this.send(agent.ws, { type: "sessionClose", requestId: id, expiresAt: Date.now() + SESSION_CLOSE_TIMEOUT_MS - 500, ...(quit ? { quit: true as const } : {}) });
 			});
-			return respond(this.canManageSessions(user) ? error : "Permission to manage sessions changed.");
+			return respond(permitted() ? error : "Permission to manage sessions changed.");
 		}
 
 		const settings = this.options.config.sessionControls ?? DEFAULT_SESSION_CONTROLS;
@@ -2254,8 +2274,15 @@ export class Hub {
 		if (!pending || pending.bridge !== ws || pending.id !== reply.requestId || this.live.get(key)?.ws !== ws) return;
 		if (reply.ok === true) {
 			this.acceptedCloses.set(key, ws);
+			// A prompt in the terminal can hold up a quit; give the terminal back to answer it.
+			if (pending.quit) setTimeout(() => {
+				if (this.acceptedCloses.get(key) !== ws) return;
+				this.acceptedCloses.delete(key);
+				this.scheduleAgents();
+			}, QUIT_EXIT_TIMEOUT_MS).unref();
 			pending.finish();
-		} else pending.finish(reply.reason === "busy" ? "Pi is not idle. Wait for it to finish before closing."
+		} else if (pending.quit) pending.finish(reply.reason === "busy" ? "The session is changing right now. Try again in a moment." : "The session couldn't quit.");
+		else pending.finish(reply.reason === "busy" ? "Pi is not idle. Wait for it to finish before closing."
 			: reply.reason === "registered" ? "This session is now registered and cannot be closed here."
 				: "The Pi session couldn't accept a shutdown request.");
 	}
@@ -2570,6 +2597,7 @@ export class Hub {
 				return;
 			case "startSession":
 			case "closeSession":
+			case "quitSession":
 				await this.handleSessionControl(browser, message);
 				return;
 			case "startAgent":

@@ -275,7 +275,8 @@ Handled by the bridge and never sent to the model: `/model [list [filter]|<name>
 `/thinking [level]`, `/reload` (queued while busy), `/compact [instructions]`
 (refused while the agent is working, because Pi's compaction would interrupt the
 turn), `/compact-at [250k|off|default|global 250k]` (only for agents with `pi-compact-at`),
-`/ask-timeout [30m|off|default|global 30m]` (only for agents with `pi-permission-system`), `/stop` (also cancels a running compaction), `/help`. An unknown
+`/ask-timeout [30m|off|default|global 30m]` (only for agents with `pi-permission-system`), `/stop` (also cancels a running compaction), `/quit` (see [Quit a session](#quit-a-session)),
+`/help`. An unknown
 `/command` is rejected. The console trims leading whitespace before checking for
 commands. Paths such as `/home/me/x` are ordinary text. Discord keeps its `!`
 commands.
@@ -351,6 +352,19 @@ After pressing Start, don't also start that agent from a terminal or a script
 until it shows as connected, and keep anything that restarts agents after a reboot
 from doing so: nothing stops a second copy in that short window.
 `sessionControls.enabled: false` turns the button off.
+
+## Quit a session
+
+Type `/quit` in the message box to end a session's Pi process. You are asked to
+confirm first, and told what will be interrupted: unlike **Close session**, it
+also works while the session is busy or has background jobs and subagents, which
+are stopped. Watches resume when the session is started again. A question that
+is open in Pi can hold the quit up: answer or dismiss it, and Pi then quits.
+
+For a team agent it needs `chat` access, like **▶ Start**, which brings it back.
+For an unregistered session it needs the same access as **Close session**, and
+there is no way to start it again from the Console. A session that was running
+before an update needs `/reload` once.
 
 ## Start and close unregistered sessions
 

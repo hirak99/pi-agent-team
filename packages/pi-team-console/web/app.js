@@ -16,6 +16,7 @@ import { initStats, renderStatsBar } from "./stats.js";
 import { initRunning, renderRunlist, KINDS, countText, titleFor, waitingText, inputWaitText, itemsOf } from "./running.js";
 import { subagentCountText } from "./subagent-models.js";
 import { createSessionControls } from "./session-controls.js";
+import { initQuit } from "./quit.js";
 import { createAgentActions } from "./agent-actions.js";
 import { createReloadAgents } from "./reload-agents.js";
 import { createLayoutEditor } from "./layout-editor.js";
@@ -238,6 +239,10 @@ function handle(m) {
 			modelPicker.receive(m);
 			break;
 		case "sessionControlResult":
+			if (m.action === "quit") {
+				toast(m.ok ? "Quitting…" : m.error || "The session couldn't quit.");
+				break;
+			}
 			if (m.action === "resume") {
 				if (!m.ok) toast(m.error || "The agent could not be started.");
 				break;
@@ -545,6 +550,7 @@ function wire() {
 	initViewport();
 	initReading();
 	initRunning(renderStatus);
+	initQuit();
 	$("status-pills").addEventListener("click", (event) => {
 		const key = event.target.closest("[data-start-agent]")?.dataset.startAgent;
 		if (key && !send({ type: "startAgent", requestId: `sa-${Date.now().toString(36)}`, agentKey: key })) toast("Not connected. Try again after reconnecting.");

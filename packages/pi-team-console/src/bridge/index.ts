@@ -74,11 +74,15 @@ type MaintenanceAck = { sessionId: string; requestId: string; expiresAt: number;
  */
 const OWNER_KEY = Symbol.for("pi-team-console.bridge-owner");
 
-const WEB_COMMANDS = createControlCommands({
-	prefix: "/",
-	interrupt: "stop",
-	include: ["help", "model", "thinking", "reload", "compact", "interrupt"],
-});
+const WEB_COMMANDS = [
+	...createControlCommands({
+		prefix: "/",
+		interrupt: "stop",
+		include: ["help", "model", "thinking", "reload", "compact", "interrupt"],
+	}),
+	// The browser confirms /quit itself; this lists it in /help and answers an older page.
+	{ name: "quit", usage: "/quit", description: "Quit this Pi session, after a confirmation", run: () => "To use /quit, reload the Console page." },
+];
 
 /**
  * Agents kept writing the card's content again as an ordinary reply right after the call (in a
@@ -199,6 +203,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			modelPicker: true,
 			modelSwitchPolicy: true,
 			sessionClose: !!ctx && canRequestShutdown(ctx),
+			sessionQuit: !!ctx && canRequestShutdown(ctx),
 			...(reloadSupported ? { reloadReady: reloadBlocker === null, reloadBlocker } : {}),
 			busy: working(),
 			waitingForInput: waitingForInput || askBridge.count > 0,
@@ -556,7 +561,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		return isRoot && (ctx.mode === "tui" || ctx.mode === "rpc") && bridgeAllowed(ctx) && typeof ctx.shutdown === "function";
 	}
 
-	async function handleSessionClose(requestId: string, expiresAt: number, current: () => boolean): Promise<void> {
+	async function handleSessionClose(requestId: string, expiresAt: number, current: () => boolean, quit: boolean): Promise<void> {
 		if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/.test(requestId)) return;
 		const connection = client;
 		const id = sessionId;
@@ -573,6 +578,16 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		closingSession = true;
 		let accepted = false;
 		try {
+			if (quit) {
+				const ctx = ctxRef;
+				if (!ctx || Date.now() >= expiresAt || ctx.sessionManager?.getSessionId?.() !== id || !canRequestShutdown(ctx)) return send({ reason: "unavailable" });
+				releaseShutdown = release;
+				// Pi shuts down once it is idle, so end the current work first.
+				if (working()) ctx.abort();
+				ctx.shutdown();
+				accepted = true;
+				return send(true);
+			}
 			const readRegistry = teamRegistrySource();
 			const tools = new Set(pi.getAllTools().map((tool) => tool.name));
 			const [registry, jobList, watchList] = await Promise.all([
@@ -710,7 +725,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 				if (!askBridge.answer(id, choice, reason, name)) pushAsks();
 			},
 			onModelRequest: (request) => void handleModelRequest(request),
-			onSessionClose: (requestId, expiresAt, current) => void handleSessionClose(requestId, expiresAt, current),
+			onSessionClose: (requestId, expiresAt, current, quit) => void handleSessionClose(requestId, expiresAt, current, quit),
 			onReloadAgent: handleMaintenanceReload,
 			onConnectionChange: (connected) => {
 				if (ctx.hasUI) ctx.ui.setStatus("pi-team-console", connected ? "🌐 web" : "🌐 web (waiting for hub)");

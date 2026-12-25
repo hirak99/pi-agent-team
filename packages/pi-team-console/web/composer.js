@@ -4,6 +4,7 @@ import { esc } from "./render.js";
 import { openAsks } from "./asks.js";
 import { goLatest, setStick } from "./feed.js";
 import { matchCommands } from "./command-menu.js";
+import { confirmQuit } from "./quit.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -191,6 +192,15 @@ function submit() {
 	if (existing) return transmit(existing, existing.phase !== "retry" || serverNow() - existing.issued >= RETRY_WINDOW_MS);
 	const text = input.value.trim();
 	if (!text) return;
+	// Never sent as a message: it is confirmed here and has its own request.
+	if (text === "/quit") {
+		if (!agent.canQuit) return toast("This session can't be quit from here. If it was started before the last update, send /reload first.");
+		$("cmdmenu").hidden = true;
+		return confirmQuit(agent, () => {
+			if (input.value.trim() === "/quit") input.value = "";
+			renderMenu();
+		});
+	}
 	const issued = serverNow();
 	const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
 	const message = { type: "send", agentKey: agent.key, requestId: `${issued}-${nonce}`, text };

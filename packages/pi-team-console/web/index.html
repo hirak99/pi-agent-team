@@ -167,7 +167,7 @@
     </div>
     <div class="hint">
       <kbd>Enter</kbd> sends, <kbd>Shift+Enter</kbd> newline. Type <kbd>/</kbd> for commands:
-      <kbd>/model</kbd> <kbd>/thinking</kbd> <kbd>/reload</kbd> <kbd>/compact</kbd> <kbd>/stop</kbd> <kbd>/help</kbd>
+      <kbd>/model</kbd> <kbd>/thinking</kbd> <kbd>/reload</kbd> <kbd>/compact</kbd> <kbd>/stop</kbd> <kbd>/quit</kbd> <kbd>/help</kbd>
     </div>
   </main>
 
@@ -245,6 +245,16 @@
       <button class="session-action" id="reload-preview-again" type="button" hidden>Get preview</button>
       <button class="session-action" id="reload-confirm" type="button" hidden>Queue reloads</button>
       <button class="session-action" id="reload-cancel" type="button" hidden>Cancel waiting reloads</button>
+    </div>
+  </dialog>
+
+  <dialog class="reload-dialog" id="quit-dialog" aria-labelledby="quit-title" aria-describedby="quit-body">
+    <h2 id="quit-title"></h2>
+    <p id="quit-body"></p>
+    <p class="quit-warnings" id="quit-warnings" hidden></p>
+    <div class="reload-buttons">
+      <button class="session-action" id="quit-cancel" type="button" autofocus>Cancel</button>
+      <button class="session-action quit-confirm" id="quit-confirm" type="button">Quit</button>
     </div>
   </dialog>
 

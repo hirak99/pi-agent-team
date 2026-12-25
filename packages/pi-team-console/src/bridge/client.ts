@@ -24,7 +24,7 @@ export interface BridgeClientOptions {
 	onPrompt: (prompt: PromptFromWeb) => void;
 	onAskAnswer?: (answer: Extract<HubToBridge, { type: "askAnswer" }>) => void;
 	onModelRequest?: (request: ModelRequest) => void;
-	onSessionClose?: (requestId: string, expiresAt: number, current: () => boolean) => void;
+	onSessionClose?: (requestId: string, expiresAt: number, current: () => boolean, quit: boolean) => void;
 	onReloadAgent?: (request: ReloadAgent, current: () => boolean) => void;
 	onConnectionChange?: (connected: boolean) => void;
 	onHubError?: (message: string) => void;
@@ -177,7 +177,7 @@ export class BridgeClient {
 			} else if (message.type === "modelCatalog" || message.type === "modelApply") {
 				this.options.onModelRequest?.(message);
 			} else if (message.type === "sessionClose") {
-				this.options.onSessionClose?.(message.requestId, message.expiresAt, () => this.ws === ws && this.ready && ws.readyState === WebSocket.OPEN);
+				this.options.onSessionClose?.(message.requestId, message.expiresAt, () => this.ws === ws && this.ready && ws.readyState === WebSocket.OPEN, message.quit === true);
 			} else if (message.type === "reloadAgent") {
 				this.options.onReloadAgent?.(message, () => this.ws === ws && this.ready && ws.readyState === WebSocket.OPEN);
 			} else if (message.type === "flagResult" || message.type === "usersResult") {

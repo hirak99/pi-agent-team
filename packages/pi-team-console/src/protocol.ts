@@ -274,6 +274,8 @@ export interface AgentStatus {
 	modelSwitchPolicy?: true;
 	/** This root interactive bridge supports a graceful shutdown request. */
 	sessionClose?: boolean;
+	/** The bridge can quit its session on request, whatever it is doing. */
+	sessionQuit?: boolean;
 	/** Present on bridges that can safely handle a structured maintenance reload. */
 	reloadReady?: boolean;
 	/** Null clears the reason when the bridge next reports ready. */
@@ -328,6 +330,8 @@ export interface AgentSummary {
 	/** The hub launched this ephemeral session in a built-in Scratch workspace. */
 	scratch?: true;
 	canCloseSession?: true;
+	/** Set when the viewer may quit this connected session (the /quit command). */
+	canQuit?: true;
 	/** The viewer can open the connected tmux terminal with their existing chat access. */
 	terminal?: true;
 	state: AgentState;
@@ -464,7 +468,8 @@ export interface PromptFromWeb {
 export type HubToBridge =
 	| ModelRequest
 	| ReloadAgent
-	| { type: "sessionClose"; requestId: string; expiresAt: number }
+	/** `quit`: interrupt and shut down, without the idle and unregistered checks of a close. */
+	| { type: "sessionClose"; requestId: string; expiresAt: number; quit?: true }
 	| PromptFromWeb
 	| { type: "welcome"; protocol: number; capabilities?: { mermaid?: true; asks?: true } }
 	/** A signed-in person answered a question. The hub checked who they are. */
@@ -577,7 +582,7 @@ export type HubToBrowser =
 	| { type: "modelSwitchPolicy"; revision?: string }
 	| { type: "hello"; user: UserInfo; protocol: number; /** Display names of every user, keyed by id, to label marks set by others. */ users?: Record<string, string>; modelFavorites?: ModelPreset[]; modelSwitchRevision?: string; sendClock?: number }
 	| { type: "agents"; agents: AgentSummary[]; teams: string[]; teamLayout?: TeamLayoutGroup[]; sessionControls?: { profiles: Array<{ id: string; label: string }> } }
-	| { type: "sessionControlResult"; requestId: string; action: "start" | "close" | "resume"; ok: boolean; agentKey?: string; error?: string }
+	| { type: "sessionControlResult"; requestId: string; action: "start" | "close" | "resume" | "quit"; ok: boolean; agentKey?: string; error?: string }
 	| { type: "stats"; sources: StatSource[] }
 	| { type: "toolUpdate"; agentKey: string; messageId: string; tool: ToolInfo }
 	| {
@@ -611,6 +616,7 @@ export type BrowserToHub =
 	| { type: "startSession"; requestId: string; profileId: string }
 	| { type: "startAgent"; requestId: string; agentKey: string }
 	| { type: "closeSession"; requestId: string; agentKey: string }
+	| { type: "quitSession"; requestId: string; agentKey: string }
 	| { type: "modelFavorite"; preset: ModelPreset; on: boolean }
 	| { type: "refreshStats" }
 	| { type: "open"; agentKey: string }
