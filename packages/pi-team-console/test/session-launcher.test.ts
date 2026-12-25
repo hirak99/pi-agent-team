@@ -92,8 +92,12 @@ test("tmux's stale-socket response for the queried socket does not block a launc
 test("restarting an agent resumes its session through the user's shell, outside the new-session limit", { skip: !process.getuid?.() }, async (t) => {
 	const fixture = await tmuxQueryFixture(t, "printf 'pi-a\\npi-b\\npi-c\\npi-d\\n'; exit 0");
 	await assert.rejects(fixture.launch(), /session limit/);
+	const saved = process.env.PI_TEAM_DIR;
+	delete process.env.PI_TEAM_DIR;
+	t.after(() => { if (saved !== undefined) process.env.PI_TEAM_DIR = saved; });
 	await fixture.launch({ cwd: fixture.scratchRoot });
 	const command = (await fixture.calls()).at(-1)!;
+	assert.doesNotMatch(command, /PI_TEAM_DIR=|PI_CODING_AGENT_DIR= |PI_OFFLINE= /);
 	assert.match(command, new RegExp(`new-session .*-s agent-${key} -c `));
 	assert.match(command, new RegExp(`-[il]+c exec "\\$@" pi-agent \\S+ --session ${key} -e `));
 	assert.doesNotMatch(command, /--session-id/);

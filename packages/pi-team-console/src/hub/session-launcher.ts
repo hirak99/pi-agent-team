@@ -110,7 +110,8 @@ export async function launchSession({ paths, settings, profile, key, authorized,
 	for (const name of ["PI_CODING_AGENT_DIR", "PI_TEAM_DIR", "PI_OFFLINE"] as const) {
 		const value = env[name] ?? "";
 		if (/[\x00-\x1f\x7f;#]/.test(value)) throw new SessionLaunchError("The session launcher environment is invalid.");
-		paneEnv.push(`${name}=${value}`);
+		// Never pass an unset one as empty: some readers would take "" as the directory.
+		if (value) paneEnv.push(`${name}=${value}`);
 	}
 	try {
 		if (fixedCwd !== undefined && !(await stat(fixedCwd)).isDirectory()) throw new Error();
