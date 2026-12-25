@@ -416,6 +416,8 @@ Tab, and Backspace buttons. Use the text field for longer input or a phone keybo
 The **Ctrl+C** button sends Ctrl+C to Pi: it can clear the editor, and a second
 press can exit Pi. Your browser’s physical Ctrl+C shortcut is not forwarded.
 Release control when done; it also expires after 90 seconds without input.
+Leaving the Terminal tab, switching agents or hiding the page closes the view and
+releases the keyboard. If the view drops, press **Reconnect**.
 
 Pi's own colors match your terminal. The 16 basic colors and the default
 background come from each terminal's color scheme, so the Console uses standard

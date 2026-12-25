@@ -355,6 +355,8 @@ body.show-terminal .toast { pointer-events:none; }
 .terminal-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
 .terminal p, .terminal-form label { margin:0; color:var(--muted); font-size:13px; }
 .terminal-toolbar p { flex:1 1 100%; }
+/* Out of the flow while empty, yet still announced when a message appears. */
+.terminal-toolbar p:empty { position:absolute; }
 .terminal [aria-disabled="true"] { opacity:.45; cursor:not-allowed; }
 .terminal-screen { flex:1 0 8rem; min-width:0; margin:0; padding:10px 12px; overflow:auto; overscroll-behavior:contain; border:1px solid var(--line); border-radius:8px; background:var(--code); color:var(--text); white-space:pre; font:13px/1.35 ui-monospace,monospace; }
 /* Fill the line height, so background colors have no gaps between rows. */

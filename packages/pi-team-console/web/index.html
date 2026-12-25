@@ -172,12 +172,11 @@
   </main>
 
   <section class="terminal" id="terminal-panel" aria-label="Pi terminal" aria-describedby="terminal-scope" hidden>
-    <p id="terminal-scope">Chat access lets you view unredacted snapshots of the current Pi screen and take keyboard control. No scrollback.</p>
+    <p id="terminal-scope">Live view of Pi's screen, unredacted. No scrollback.</p>
     <div class="terminal-toolbar">
       <p id="terminal-status" role="status"></p>
-      <button class="session-action" id="terminal-attach" type="button">Attach terminal</button>
+      <button class="session-action" id="terminal-attach" type="button" hidden>Reconnect</button>
       <button class="session-action" id="terminal-control" type="button" hidden>Take keyboard</button>
-      <button class="session-action" id="terminal-detach" type="button" hidden>Detach terminal</button>
     </div>
     <pre class="terminal-screen" id="terminal-screen" tabindex="0" aria-label="Current Pi screen" aria-describedby="terminal-help" hidden></pre>
     <div class="terminal-keys" id="terminal-keys" hidden>

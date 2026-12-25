@@ -57,11 +57,11 @@ export class TerminalState {
 		this.notice = "";
 		if (this.send({ type: "terminalOpen", ...session })) return true;
 		this.attachment = null;
-		this.notice = "Not connected. Try attaching again when the console reconnects.";
+		this.notice = "Not connected. Try reconnecting when the console is back.";
 		return false;
 	}
 
-	detach(notice = "Terminal view detached.") {
+	detach(notice = "") {
 		const previous = this.attachment;
 		this.attachment = null;
 		this.notice = notice;
@@ -102,7 +102,7 @@ export class TerminalState {
 		a.pending = "release";
 		this.notice = "";
 		if (this.send({ type: "terminalControl", ...a.session, on: false })) return true;
-		this.detach("Connection lost. Attach again to view the terminal.");
+		this.detach("Connection lost. Reconnect to view the terminal.");
 		return false;
 	}
 
@@ -121,7 +121,7 @@ export class TerminalState {
 		if (message.type !== "terminalState") return false;
 		if (message.status === "closed") {
 			this.attachment = null;
-			this.notice = message.error ? "Terminal view unavailable. Try attaching again." : "Terminal view closed.";
+			this.notice = message.error ? "Terminal view unavailable." : "Terminal view closed.";
 			return true;
 		}
 		if (message.status !== "open") return false;
@@ -129,7 +129,7 @@ export class TerminalState {
 		const { control, error } = message;
 		this.notice = error ? "Terminal request failed." : "";
 		if (a.pending === "release" && error && control !== "available" && control !== "busy") {
-			this.detach("Could not release the keyboard. Terminal view detached.");
+			this.detach("Could not release the keyboard. Terminal view closed.");
 			return true;
 		}
 		if (control === "available" || control === "busy") {
@@ -167,7 +167,6 @@ export function createTerminal(send) {
 	const panel = $("terminal-panel");
 	const status = $("terminal-status");
 	const attach = $("terminal-attach");
-	const detach = $("terminal-detach");
 	const control = $("terminal-control");
 	const screen = $("terminal-screen");
 	const keys = $("terminal-keys");
@@ -182,14 +181,14 @@ export function createTerminal(send) {
 		panel.hidden = !state.visible;
 		document.body.classList.toggle("show-terminal", state.visible);
 		attach.hidden = !!a;
-		detach.hidden = !a;
 		control.hidden = !open;
 		control.textContent = state.canInput || a?.pending === "take" ? "Release keyboard" : "Take keyboard";
 		control.setAttribute("aria-disabled", String(!state.canTake && !state.canInput && a?.pending !== "take"));
-		const statusText = !a ? "No terminal view attached." : !open ? "Attaching terminal view…" :
+		// Plain read-only viewing is the normal state and needs no words.
+		const statusText = !a ? "" : !open ? "Connecting to the terminal…" :
 			a.pending === "take" ? "Waiting for keyboard control…" : a.pending === "release" ? "Releasing keyboard…" :
-				state.canInput ? "You control the keyboard." : a.control === "busy" ? "Read-only: someone else controls the keyboard." : "Read-only screen snapshot.";
-		const label = state.notice && open ? `${state.notice} ${statusText}` : state.notice || statusText;
+				state.canInput ? "You control the keyboard." : a.control === "busy" ? "Read-only: someone else controls the keyboard." : "";
+		const label = state.notice && open ? [state.notice, statusText].filter(Boolean).join(" ") : state.notice || statusText;
 		if (status.textContent !== label) status.textContent = label;
 		screen.hidden = !open;
 		keys.hidden = form.hidden = !state.canInput;
@@ -203,12 +202,8 @@ export function createTerminal(send) {
 	attach.addEventListener("click", () => {
 		state.attach();
 		render();
-		if (state.attachment) detach.focus();
-	});
-	detach.addEventListener("click", () => {
-		state.detach();
-		render();
-		attach.focus();
+		// The button is gone once connecting, so keep keyboard focus nearby.
+		if (state.attachment) tab.focus();
 	});
 	control.addEventListener("click", () => {
 		if (state.canInput || state.attachment?.pending === "take") state.release();
