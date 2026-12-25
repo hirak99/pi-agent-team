@@ -347,6 +347,9 @@ through your shell (so it gets your usual `PATH` and variables). Reach it from t
 
 No button is offered while the agent's Pi process is still running but not
 connected to the Console: two copies would write to the same session file.
+After pressing Start, don't also start that agent from a terminal or a script
+until it shows as connected, and keep anything that restarts agents after a reboot
+from doing so: nothing stops a second copy in that short window.
 `sessionControls.enabled: false` turns the button off.
 
 ## Start and close unregistered sessions
