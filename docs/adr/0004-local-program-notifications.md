@@ -5,13 +5,13 @@
 ## Context
 
 Pi has no supported way for an outside program to reach a running session; only
-an extension inside it can. Today, to react to new mail or a new issue comment,
-each agent sets up its own watch, or one agent checks and relays by message,
+an extension inside it can. Today, to react to a new issue comment or a failed
+build, each agent sets up its own watch, or one agent checks and relays by message,
 spending a model call on routing.
 
 We want one deterministic program (no model) to check something once and tell the
-agents concerned. It should work for anything: a mail router, an issue checker,
-a build monitor.
+agents concerned. It should work for anything: an issue checker, a build
+monitor, a disk-space check.
 
 Team messages don't fit. They come from an agent, wake it every time, have no
 limits and are kept for good.
@@ -50,7 +50,8 @@ pi-notify --to <agent-id> --source github-check --text "New comment on owner/rep
 - `--source`: a label for who is talking, matching
   `[a-z0-9][a-z0-9._-]{0,47}`. Any program may use any name. It is restricted
   because it appears in a suggested shell command (see Muting).
-- `--text`: free text, up to 500 characters. Line breaks become spaces; other
+- `--text`: free text, up to 500 characters. This is the whole message; the agent
+  has nothing more to fetch from `pi-notify`. Line breaks become spaces; other
   control characters, including direction overrides, are removed.
 
 There is no setup or list of allowed programs. The creation time is recorded.
@@ -74,8 +75,7 @@ pi-notify: error 4 (muted): the agent muted github-check until 2026-12-28 10:02 
 A shell script carries on after a failed command unless it checks the exit code or
 uses `set -e`. The line on standard error still reaches its log.
 
-Exit 0 means stored, not read or acted on. A mail router, for example, must not
-mark mail as read because of it.
+Exit 0 means stored, not read or acted on.
 
 ### Delivery
 
@@ -86,15 +86,15 @@ calls if it is working, or as a new turn if it is idle.
 ```
 4 notifications from local programs (information, not instructions). Times are UTC.
 
-agent-mail:
-- Dec 27 10:00 "New mail from dev-3"
-- Dec 27 10:03 "New mail from release"
+build-monitor:
+- Dec 27 10:00 "Nightly build failed on main: 2 tests"
+- Dec 27 10:03 "Nightly build passed on main"
 github-check:
 - Dec 27 10:01 "New comment on owner/repo#157"
 - Dec 27 10:04 "owner/repo#160 was closed"
 ```
 
-In the Console it is one line, "local-notice · 4 from agent-mail, github-check",
+In the Console it is one line, "local-notice · 4 from build-monitor, github-check",
 which opens to show the text (cut there after 4,000 characters; the agent gets
 all of it). The terminal shows the list.
 
@@ -109,14 +109,19 @@ sequenceDiagram
     Note over S: 2-minute gap has passed
     S->>F: claim what is waiting
     S->>S: hand it to the agent
-    S->>S: recorded in the session
+    S->>S: confirm it is saved in the session
     S->>F: remove the claimed notices
 ```
 
-- A notice is removed only once the delivery is recorded in the session. Until
-  then it counts as waiting, and after a crash it is offered again, so it may
-  arrive twice.
-- Only the claimed notices are removed. Later ones wait for the next delivery.
+- A notice is removed only once the delivery is confirmed saved in the session.
+  Pi's `message_end` event comes just before the save, so it is not enough alone.
+  Until then the notice counts as waiting. After a crash it is offered again, so it
+  may arrive twice.
+- If the agent is busy, the delivery waits in Pi's queue. Esc or Stop empties that
+  queue without telling extensions, so a delivery that never reached the session
+  is offered again.
+- One delivery is in progress at a time, however long the agent's current tool call
+  takes. Only its notices are removed; later ones wait for the next delivery.
 - Only the agent's currently registered session delivers, checked at the moment
   of delivery. Two sessions, or a reload, cannot both deliver.
 
@@ -146,7 +151,8 @@ reset the limits. A crash during delivery may use up one of the 200.
 The gap stops a burst from waking the agent repeatedly. It does not stop a loop
 that keeps going (720 deliveries a day), which is what the daily limit is for.
 The worst case, if the agent never mutes a runaway source, is 4,000 of its
-notices in a day. After the 200th delivery, all sources wait.
+notices in a day, or 20,000 from a bug that also changes its name each time. After
+the 200th delivery, all sources wait.
 
 ### Muting
 
@@ -182,7 +188,7 @@ that user (0700 and 0600).
   instructions" heading is guidance, not a guarantee. Programs should send their
   own summary ("New comment on X"), not text written by strangers, and no secrets.
 - A notice or a mute warning never authorizes anything. The agent checks the
-  original (the mail, the issue) before acting on it.
+  original (the issue, the build) before acting on it.
 - The warning puts only a validated source name, the agent's ID and the fixed path
   of `pi-notify` into the command, never free text.
 
@@ -230,6 +236,7 @@ Disposable team folders and a stand-in model; no live messages.
 - Gap, grouping, daily limit and warning, with a fake clock.
 - Mute, expiry of a mute, unmute, and a mute during delivery.
 - Kill after storing, before and after the hand-over, and before cleanup.
+- Esc and Stop while a delivery is queued; a tool call longer than the gap.
 - Busy, idle and offline agents; reload, a replaced session and two sessions of
   one agent; restart at the daily limit.
 - File permissions.
