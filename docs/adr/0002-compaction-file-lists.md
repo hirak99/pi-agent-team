@@ -69,8 +69,8 @@ full path does not.
 
 ## Why Pi adds the lists
 
-**Neither Arnab nor Dev Agent 2 could find a reason for carrying every old path
-forward forever.** As of 2026-12-22 we had checked Pi's compaction docs, the
+**We found no reason to carry every old path forward forever.** As of
+2026-12-22 we had checked Pi's compaction docs, the
 commits that added the lists, and the related issues and pull requests. There may
 be a reason that was not written down.
 
@@ -205,7 +205,7 @@ enough, remove the folder and mark this ADR superseded.
 
 ## Trial
 
-Follow the [experiment](../../experiments/compaction-file-lists/README.md): one
+Follow the [experiment](../experiments/compaction-file-lists/README.md): one
 agent, five compactions, with a backup of its session file first.
 
 **Result:** the lists stayed out of all five summaries, saving about 13,800 tokens

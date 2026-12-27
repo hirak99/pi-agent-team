@@ -1,6 +1,6 @@
 # Experiment: compaction without file lists
 
-Tests the decision in [ADR 0002](../../docs/adr/0002-compaction-file-lists.md):
+Tests the decision in [ADR 0002](../../adr/0002-compaction-file-lists.md):
 does an agent work as well when compaction summaries leave out the file lists?
 
 ## Measure
@@ -67,8 +67,8 @@ agent that returns to many earlier files before turning this on more widely.
 
 ## Results
 
-Trial started 2026-12-22 on Dev Agent 2, after its 43rd compaction, with the
-feature in a separate extension that only this agent loaded.
+On 2026-12-22, after its 43rd compaction, the trial agent loaded the feature
+as a separate extension. No other agent loaded it.
 
 | Compaction | List tokens | Written tokens | From memory: changed files, open tasks, holds |
 | --- | --- | --- | --- |
