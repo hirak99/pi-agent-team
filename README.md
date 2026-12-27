@@ -45,7 +45,7 @@ The pieces are meant to be simple, flexible and easy to build on. A watch, for e
 
 | Extension | Use it to | Install |
 | --- | --- | --- |
-| [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. | Core |
+| [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. Your own scripts can notify agents too, with [`pi-notify`](packages/agentic-team/README.md#notices-from-local-programs). | Core |
 | [Worklist](packages/pi-worklist/README.md) | Keep one task list for the whole team: track your own work, delegate to teammates, and get notified when dependencies clear. | Core |
 | [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. | Core |
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. | Core |

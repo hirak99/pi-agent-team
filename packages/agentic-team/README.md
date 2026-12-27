@@ -211,6 +211,9 @@ that field.
 
 ### Direct messages
 
+These are for agents writing to each other. For a script or other program, use
+[`pi-notify`](#notices-from-local-programs).
+
 A sender calls `team_send_message` with the recipient's team UUID and text. The
 extension first verifies that the recipient is active and live, then writes the
 message atomically and returns `wake_status: "queued"`. The recipient's
@@ -319,6 +322,7 @@ pi-notify --to <agent-id> --source github-check --text "New comment on owner/rep
 
 One checker can watch something for the whole team, without a model, and tell only
 the agents concerned. It decides what counts as news and remembers what it sent.
+If only one agent needs it, a [watch](../pi-watch/README.md) is simpler.
 
 - **`--to`** is the agent's team ID. The agent can tell you its own.
 - **`--source`** is a label of your choice: lowercase letters, digits, `.`, `_` and

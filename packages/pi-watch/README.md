@@ -4,6 +4,10 @@ Durable watches for Pi agents. Register a command once; get an inbox
 notification when it has something to say — zero tokens while nothing
 happens.
 
+**Checking something for several agents?** A watch belongs to one agent's session.
+To have one script of your own notify any agent on the team, use
+[`pi-notify`](../agentic-team/README.md#notices-from-local-programs).
+
 Two modes, one contract each:
 
 - **`watch_create_poll(name, run, every_seconds=60, max_events?)`** — the command is a
