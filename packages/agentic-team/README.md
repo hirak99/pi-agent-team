@@ -97,24 +97,27 @@ responsibilities with `team_get_self()` and other agents' responsibilities with
 A session outside tmux can still register and receive native inbox delivery.
 Without a tmux pane, liveness relies on the registered process ID.
 
-## The agent's name in the environment
+<a name="the-agents-name-in-the-environment"></a>
 
-While a session is registered, the extension sets `PI_TEAM_AGENT` in the agent's
-own process to its exact registered name (for example `Build Lead`). Commands
-the agent runs (`bash`, background jobs, watches, subagents) inherit it, so
-scripts can tell which agent runs them. Quote it: the name contains spaces.
+## The agent's name and ID in the environment
 
-It follows `team_update` renames and is restored after `/reload` and when a
-session is resumed. It is unset before the session registers, after a new
-session starts in the same process, after the agent deletes its own
-registration, and when the extension is not loaded, so an empty value means
-"unknown". The name is not unique; use the registration id where that matters.
+Commands, background jobs and watches started by a registered agent inherit
+these environment variables:
 
-The variable belongs to the process, not to a tool call. Pi runs subagents in the
-same process with their own copy of this extension; their start and stop leave
-the agent's name alone, and only the instance that set it removes it. A subagent
-that registers itself with `team_register` replaces the name for the whole
-process, which is not how team registration is meant to be used.
+| Variable | Value |
+| --- | --- |
+| `PI_TEAM_AGENT` | The exact registered name, for example `Build Lead`. Names can change and need not be unique. |
+| `PI_TEAM_AGENT_ID` | The agent's team UUID, the same ID returned by `team_get_self_uuid`. It stays the same across renames. |
+
+Both are restored on `/reload` and when the session resumes. They are unset in
+an unregistered session and cleared when an agent deletes its own registration.
+Treat an empty value as unknown. Already-running commands keep the values they
+inherited when they started.
+
+These variables belong to the Pi process, not to a tool call. In-process
+subagents share the parent's identity in the environment. Starting or stopping
+one leaves both values alone. A subagent should not register itself with
+`team_register`: that would replace both values for the whole process.
 
 ## Compaction note
 
@@ -324,7 +327,9 @@ One checker can watch something for the whole team, without a model, and tell on
 the agents concerned. It decides what counts as news and remembers what it sent.
 If only one agent needs it, a [watch](../pi-watch/README.md) is simpler.
 
-- **`--to`** is the agent's team ID. The agent can tell you its own.
+- **`--to`** is the agent's team ID. The agent can tell you its own. A script
+  started by a registered agent can use the [inherited ID](#the-agents-name-and-id-in-the-environment)
+  to notify that agent with `pi-notify --to "$PI_TEAM_AGENT_ID"`.
 - **`--source`** is a label of your choice: lowercase letters, digits, `.`, `_` and
   `-`, up to 48.
 - **`--text`** is up to 500 characters and is all the agent gets, so say what to

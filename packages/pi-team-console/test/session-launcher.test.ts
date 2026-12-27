@@ -103,6 +103,7 @@ test("tmux's stale-socket response for the queried socket does not block a launc
 	assert.equal(calls.length, 2);
 	assert.match(calls[0]!, /list-sessions/);
 	assert.ok(calls[1]!.includes("new-session") && calls[1]!.includes(`pi-${key}`));
+	assert.match(calls[1]!, /-e PI_TEAM_AGENT= -e PI_TEAM_AGENT_ID= /);
 });
 
 test("restarting an agent resumes its session through the user's shell, outside the new-session limit", { skip: !process.getuid?.() }, async (t) => {
@@ -117,6 +118,7 @@ test("restarting an agent resumes its session through the user's shell, outside 
 	assert.match(command, new RegExp(`new-session .*-s agent-${key} -c `));
 	assert.match(command, new RegExp(`-[il]+c exec "\\$@" pi-agent \\S+ --session ${key} -e `));
 	assert.match(command, /-e COLORTERM=truecolor /);
+	assert.match(command, /-e PI_TEAM_AGENT= -e PI_TEAM_AGENT_ID= /);
 	assert.doesNotMatch(command, /--session-id/);
 });
 

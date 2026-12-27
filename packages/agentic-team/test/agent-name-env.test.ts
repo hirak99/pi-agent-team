@@ -4,15 +4,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import teamExtension from "../src/index.ts";
+import { NoticeStore } from "../src/local-notices/store.js";
 
 const SESSION = "agent-name-env";
-const NAME = "PI_TEAM_AGENT";
 
-/** What a command the agent runs sees: Pi, background jobs and watches all start children from process.env. */
-const childSees = (): string => execFileSync("/bin/bash", ["-c", `printf %s "\${${NAME}-<unset>}"`], { env: process.env }).toString();
+/** Pi, background jobs and watches all start children from process.env. Check the actual shell values. */
+function assertIdentity(name = "<unset>", id = "<unset>") {
+	const output = execFileSync("/bin/bash", ["-c", 'printf "%s\\0%s" "${PI_TEAM_AGENT-<unset>}" "${PI_TEAM_AGENT_ID-<unset>}"']);
+	assert.deepEqual(output.toString().split("\0"), [name, id]);
+}
 
 function createHarness(root: string, entries: unknown[]) {
 	const handlers = new Map<string, (event: any, ctx: ExtensionContext) => unknown>();
@@ -49,46 +53,51 @@ function createHarness(root: string, entries: unknown[]) {
 	};
 }
 
-test("a command the agent runs sees its exact registered name, through register, rename, reload, resume and a new session", async (t) => {
+async function fixture(t: test.TestContext) {
 	const root = await mkdtemp(join(tmpdir(), "pi-team-name-env-"));
-	const previousRoot = process.env.PI_TEAM_DIR;
-	const previousName = process.env[NAME];
+	const keys = ["PI_TEAM_DIR", "PI_TEAM_AGENT", "PI_TEAM_AGENT_ID"];
+	const saved = new Map(keys.map((key) => [key, process.env[key]]));
 	process.env.PI_TEAM_DIR = root;
+	process.env.PI_TEAM_AGENT = "left over";
+	process.env.PI_TEAM_AGENT_ID = "11111111-1111-4111-8111-111111111111";
 	const open: Array<ReturnType<typeof createHarness>> = [];
 	t.after(async () => {
 		for (const harness of open) await harness.shutdown("quit").catch(() => undefined);
 		Reflect.deleteProperty(globalThis, Symbol.for("pi-agentic-team.reload-bridge"));
 		Reflect.deleteProperty(globalThis, Symbol.for("pi-agentic-team.name-owner"));
-		if (previousRoot === undefined) delete process.env.PI_TEAM_DIR;
-		else process.env.PI_TEAM_DIR = previousRoot;
-		if (previousName === undefined) delete process.env[NAME];
-		else process.env[NAME] = previousName;
+		for (const [key, value] of saved) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
 		await rm(root, { recursive: true, force: true });
 	});
 
-	// Not registered yet: unset, even if something left a value in the environment.
-	process.env[NAME] = "left over";
 	const entries: unknown[] = [];
 	const first = createHarness(root, entries);
 	open.push(first);
 	await first.start("startup");
-	assert.equal(childSees(), "<unset>", "unregistered");
+	assertIdentity(); // The unregistered session discarded both inherited values.
+	const registered = await first.tool("team_register", { duties: "Testing", name: "Build Lead" }) as { details: { agent_id: string } };
+	const id = registered.details.agent_id;
+	assert.ok(id);
+	assertIdentity("Build Lead", id);
+	return { root, entries, first, open, id };
+}
 
-	await first.tool("team_register", { duties: "Testing", name: "Dev Agent 2", teams: ["dev"] });
-	assert.equal(childSees(), "Dev Agent 2", "exact name, spaces and capitals kept");
-
+test("shell commands see the registered name and stable agent UUID through rename, reload and resume", async (t) => {
+	const { root, entries, first, open, id } = await fixture(t);
 	await first.tool("team_update", { duties: "Other duties only" });
-	assert.equal(childSees(), "Dev Agent 2", "an update of something else keeps it");
-	await first.tool("team_update", { name: "  Dev Agent Two  " });
-	assert.equal(childSees(), "Dev Agent Two", "a rename is followed, trimmed as it is registered");
+	assertIdentity("Build Lead", id);
+	await first.tool("team_update", { name: "  Release Lead  " });
+	assertIdentity("Release Lead", id);
 
 	// /reload: gone while the extension is down, back as soon as it restarts, with no re-registration.
 	await first.shutdown("reload");
-	assert.equal(childSees(), "<unset>", "between shutdown and restart");
+	assertIdentity();
 	const reloaded = createHarness(root, entries);
 	open.push(reloaded);
 	await reloaded.start("reload");
-	assert.equal(childSees(), "Dev Agent Two", "after reload");
+	assertIdentity("Release Lead", id);
 
 	// The first /reload after upgrading hands over what the OLD extension wrote, which has no name.
 	await reloaded.shutdown("reload");
@@ -99,65 +108,48 @@ test("a command the agent runs sees its exact registered name, through register,
 	const upgraded = createHarness(root, entries);
 	open.push(upgraded);
 	await upgraded.start("reload");
-	assert.equal(childSees(), "Dev Agent Two", "after a reload from a version that did not hand over the name");
+	assertIdentity("Release Lead", id);
 
 	// Quit and resume the same session later: the saved registration brings the name back.
 	await upgraded.shutdown("quit");
-	assert.equal(childSees(), "<unset>", "after quit");
+	assertIdentity();
 	const resumed = createHarness(root, entries);
 	open.push(resumed);
 	await resumed.start("resume");
-	assert.equal(childSees(), "Dev Agent Two", "after resume");
+	assertIdentity("Release Lead", id);
 
 	// A new session in the same process has no registration and must not inherit the old name.
 	await resumed.shutdown("new");
 	const fresh = createHarness(root, []);
 	open.push(fresh);
 	await fresh.start("new");
-	assert.equal(childSees(), "<unset>", "new session");
+	assertIdentity();
 });
 
-/** Cleans up the environment around a test that registers. */
-async function withRegisteredAgent(t: import("node:test").TestContext, run: (first: ReturnType<typeof createHarness>, open: Array<ReturnType<typeof createHarness>>, agentId: string, root: string) => Promise<void>) {
-	const root = await mkdtemp(join(tmpdir(), "pi-team-name-env-"));
-	const previousRoot = process.env.PI_TEAM_DIR;
-	const previousName = process.env[NAME];
-	process.env.PI_TEAM_DIR = root;
-	delete process.env[NAME];
-	const open: Array<ReturnType<typeof createHarness>> = [];
-	t.after(async () => {
-		for (const harness of open) await harness.shutdown("quit").catch(() => undefined);
-		Reflect.deleteProperty(globalThis, Symbol.for("pi-agentic-team.reload-bridge"));
-		Reflect.deleteProperty(globalThis, Symbol.for("pi-agentic-team.name-owner"));
-		if (previousRoot === undefined) delete process.env.PI_TEAM_DIR;
-		else process.env.PI_TEAM_DIR = previousRoot;
-		if (previousName === undefined) delete process.env[NAME];
-		else process.env[NAME] = previousName;
-		await rm(root, { recursive: true, force: true });
-	});
-	const first = createHarness(root, []);
-	open.push(first);
-	await first.start("startup");
-	const registered = (await first.tool("team_register", { duties: "Testing", name: "Dev Agent 2" })) as { details: { agent_id: string } };
-	assert.equal(childSees(), "Dev Agent 2");
-	await run(first, open, registered.details.agent_id, root);
-}
-
-test("a subagent session in the same process starting and stopping does not clear the agent's name", async (t) => {
-	await withRegisteredAgent(t, async (_first, open, _id, root) => {
-		// Pi runs a subagent in-process with its own copy of the extension; it has no registration.
-		const subagent = createHarness(root, []);
-		open.push(subagent);
-		await subagent.start("startup");
-		assert.equal(childSees(), "Dev Agent 2", "while the subagent runs");
-		await subagent.shutdown("quit");
-		assert.equal(childSees(), "Dev Agent 2", "after the subagent has finished");
-	});
+test("starting and stopping an in-process subagent leaves the parent's identity alone", async (t) => {
+	const { root, open, id } = await fixture(t);
+	const subagent = createHarness(root, []);
+	open.push(subagent);
+	await subagent.start("startup");
+	assertIdentity("Build Lead", id);
+	await subagent.shutdown("quit");
+	assertIdentity("Build Lead", id);
 });
 
-test("deleting its own registration removes the name", async (t) => {
-	await withRegisteredAgent(t, async (first, _open, agentId) => {
-		await first.tool("team_delete_member", { agent_id: agentId, confirm: true });
-		assert.equal(childSees(), "<unset>");
-	});
+test("deleting the agent's own registration removes both variables", async (t) => {
+	const { first, id } = await fixture(t);
+	await first.tool("team_delete_member", { agent_id: id, confirm: true });
+	assertIdentity();
+});
+
+test("a script can notify its launching agent using only the inherited UUID", async (t) => {
+	const { root, id } = await fixture(t);
+	const cli = fileURLToPath(new URL("../bin/pi-notify.mjs", import.meta.url));
+	execFileSync("/bin/bash", ["-c", '"$0" "$1" --to "$PI_TEAM_AGENT_ID" --source build --text "Build completed successfully"', process.execPath, cli]);
+	const store = NoticeStore.open(root);
+	try {
+		assert.deepEqual(store.claim(id)?.notices.map(({ text }) => text), ["Build completed successfully"]);
+	} finally {
+		store.close();
+	}
 });

@@ -25,32 +25,24 @@ import type { AgentRegistration, RegistrationInput, TeamMessage } from "./types.
 
 const REGISTRATION_ENTRY = "pi-agentic-team-registration";
 const TEAM_NOTIFICATION_TYPE = "team-message-notification";
-/** The registered name, for scripts the agent runs (bash commands, jobs, watches inherit this process's environment). */
-const NAME_ENV = "PI_TEAM_AGENT";
 
-const NAME_OWNER_KEY = Symbol.for("pi-agentic-team.name-owner");
+// Keep the existing ownership key across upgrades. In-process subagents share process.env but
+// load their own copy of this extension, so their startup and shutdown must not clear the parent's identity.
+const ENV_OWNER_KEY = Symbol.for("pi-agentic-team.name-owner");
 
-// process.env is shared by everything in the Pi process, and Pi runs in-process subagent sessions with their
-// own copy of this extension: they start and stop while the agent's session is registered. So the variable has
-// an owner, the extension instance that set it, and only that instance may remove it.
-
-/** Sets the variable to the agent's exact registered name; with no name, gives it up. */
-function claimName(owner: object, name: string | undefined): void {
-	if (!name) return releaseName(owner);
-	process.env[NAME_ENV] = name;
-	Reflect.set(globalThis, NAME_OWNER_KEY, owner);
-}
-
-/** Removes the variable, but only if `owner` is the one that set it. */
-function releaseName(owner: object): void {
-	if (Reflect.get(globalThis, NAME_OWNER_KEY) !== owner) return;
-	delete process.env[NAME_ENV];
-	Reflect.deleteProperty(globalThis, NAME_OWNER_KEY);
-}
-
-/** A value nobody here set (a leftover from outside the process) must not pass for this session's name. */
-function clearUnownedName(): void {
-	if (Reflect.get(globalThis, NAME_OWNER_KEY) === undefined) delete process.env[NAME_ENV];
+function updateAgentEnv(owner: object, name: string | undefined, agentId: string | undefined): void {
+	if (name && agentId) {
+		process.env.PI_TEAM_AGENT = name;
+		process.env.PI_TEAM_AGENT_ID = agentId;
+		Reflect.set(globalThis, ENV_OWNER_KEY, owner);
+		return;
+	}
+	// Clear our own values and any stale values inherited from outside this Pi process.
+	const current = Reflect.get(globalThis, ENV_OWNER_KEY);
+	if (current !== undefined && current !== owner) return;
+	delete process.env.PI_TEAM_AGENT;
+	delete process.env.PI_TEAM_AGENT_ID;
+	Reflect.deleteProperty(globalThis, ENV_OWNER_KEY);
 }
 
 interface TeamReloadBridge {
@@ -115,7 +107,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	const notify = createNativeNotifier(pi);
 	const store = new TeamStore(process.env.PI_TEAM_DIR?.trim() || join(homedir(), ".pi", "agentic-team"));
 	const localNotices = createNoticeDelivery(pi, store.root, notify);
-	const nameOwner = {};
+	const envOwner = {};
 	let selfAgentId: string | undefined;
 	let selfInstanceId: string | undefined;
 	let selfName: string | undefined;
@@ -126,7 +118,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	function setSelfName(name: string | undefined): boolean {
 		const changed = selfName !== name;
 		selfName = name;
-		claimName(nameOwner, name);
+		updateAgentEnv(envOwner, name, selfAgentId);
 		return changed;
 	}
 
@@ -295,10 +287,8 @@ export default function teamExtension(pi: ExtensionAPI) {
 		inboxDelivery = undefined;
 		selfAgentId = undefined;
 		selfInstanceId = undefined;
-		// A new session in this process (/new, /resume) must not keep the previous one's name. The old
-		// instance gave it up when it shut down; a registered session in this process keeps its own.
+		// A new session in this process (/new, /resume) must not inherit the previous identity.
 		setSelfName(undefined);
-		clearUnownedName();
 		const bridge = takeTeamReloadBridge();
 		const nextSessionId = ctx.sessionManager.getSessionId();
 		if (isReload && bridge?.sessionId === nextSessionId && bridge.root === ctx.cwd) {
