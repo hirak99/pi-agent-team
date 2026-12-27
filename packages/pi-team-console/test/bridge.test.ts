@@ -252,7 +252,7 @@ test("a supporting hub gives a transient Mermaid prompt hint; an older hub on re
 	await withExtension(async ({ fx, browser, fake, ctx }) => {
 		// Hooks that add nothing to the prompt are left out.
 		const run = async () => (await fake.results("before_agent_start", { systemPrompt: "Other hooks remain." }, ctx)).filter(Boolean);
-		const hint = "Team Console renders fenced `mermaid` code blocks as diagrams in your replies. Use Mermaid when a diagram would communicate something more clearly than text alone. Use at most 10 diagrams per message.";
+		const hint = "Team Console renders fenced `mermaid` code blocks as diagrams in your replies. Use Mermaid when a diagram would communicate something more clearly than text alone. Use at most 10 diagrams per message.\nTeam Console shows HTML tags as plain text, except `<br>`, `<details>` and `<summary>`.";
 		browser.close();
 		for (let i = 0; i < 2; i++) assert.deepEqual(await run(), [{ systemPrompt: `Other hooks remain.\n\n${hint}` }]);
 		assert.deepEqual(fake.sent, []);

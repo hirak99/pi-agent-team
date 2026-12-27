@@ -2,6 +2,7 @@
 // formatting, and the sanitized markdown + math pipeline.
 import { marked } from "./vendor/marked.js";
 import DOMPurify from "./vendor/purify.js";
+import { rawHtml } from "./raw-html.js";
 import katex from "./vendor/katex.mjs";
 
 export function esc(value) {
@@ -159,15 +160,15 @@ function renderWith(text, inline, diagrams = false) {
 	const nonce = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "x");
 	const stash = [];
 	const sources = [];
-	const options = { gfm: true, breaks: true, async: false };
+	const renderer = new marked.Renderer();
+	renderer.html = rawHtml;
+	const options = { gfm: true, breaks: true, async: false, renderer };
 	if (diagrams) {
-		const renderer = new marked.Renderer();
 		const plainCode = renderer.code.bind(renderer);
 		renderer.code = (token) => {
 			if (token.lang?.trim().toLowerCase() !== "mermaid" || sources.length >= MAX_DIAGRAMS) return plainCode(token);
 			return `<pre>zqdiagram${nonce}n${sources.push(token.text) - 1}zq</pre>`;
 		};
-		options.renderer = renderer;
 	}
 	let html;
 	try {
