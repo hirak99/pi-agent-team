@@ -1,7 +1,34 @@
 # pi-discord-remote
 
-> Control your [Pi](https://pi.dev) coding-agent session from Discord.
+Control your [Pi](https://pi.dev/) coding-agent sessions from Discord.
+
+> **Looking for a way to access Pi remotely?**
 >
+> I originally used Discord to work with my Pi agents remotely. As the team grew,
+> I wanted an interface designed specifically for working with agents, so I built
+> [Team Console](https://github.com/hirak99/pi-agent-team/tree/main/packages/pi-team-console),
+> a self-hosted web interface for desktop and phone.
+>
+> **I now use Team Console instead of Discord and recommend it for new setups.**
+
+![Team Console on desktop with grouped agents, active watches and a merge review](https://raw.githubusercontent.com/hirak99/pi-agent-team/main/packages/pi-team-console/docs/desktop.webp)
+
+With Team Console you can:
+
+- Manage multiple agents and conversations in one place.
+- Inspect tool calls, background jobs, watches and tasks.
+- Review decisions and respond to agents' questions.
+- Switch models and view agent terminals.
+- Install it as a web app on your phone and receive push notifications.
+
+**No Discord account or bot setup required.** When you use Team Console instead
+of Discord Remote, your conversations aren't sent to or logged by Discord.
+Team Console stores chat history on your own machine.
+
+**[Explore Team Console](https://github.com/hirak99/pi-agent-team/tree/main/packages/pi-team-console) · [Get started](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-console/README.md#get-started)**
+
+## Prefer Discord?
+
 > **Fork attribution:** This is a heavily modified fork maintained by Arnab,
 > based on [Chuan Bai's original `pi-discord-remote`](https://github.com/t2o2/pi-discord-remote).
 > It is not the upstream npm package. Original authorship and MIT licensing are
@@ -9,12 +36,64 @@
 
 ![pi-discord-remote demo](demo.gif)
 
-Each time you run `/discord start`, the extension automatically creates a **new Discord text channel** named after your current project + date (e.g. `kaleidoscope-may09`). Messages sent in that channel are injected into Pi as user prompts; Pi's responses are posted back. When you stop, the channel is deleted — keeping your server clean within Discord's channel limit.
+By default, `/discord start` creates a **new Discord text channel** named after
+your current project and the date. Messages in that channel become prompts in
+Pi, and Pi's replies appear in the channel. `/discord stop` deletes the channel.
 
 ## Install
 
-Use the [monorepo installation guide](../../docs/installation.md#discord-remote)
-to build and load this version in Pi. Then follow [Bot setup](#bot-setup).
+```bash
+pi install npm:@hirak99/pi-discord-remote
+```
+
+The unscoped `pi-discord-remote` package is the upstream version. Start Pi in
+the project directory where you want to work, then set up the bot.
+
+## Bot setup
+
+1. Create a bot at [discord.com/developers/applications](https://discord.com/developers/applications)
+2. Under **Bot → Privileged Gateway Intents**, enable **Message Content**
+3. Invite the bot to your server with these permissions:
+   - Read Messages / View Channels
+   - Send Messages
+   - Add Reactions
+   - **Manage Channels** ← required for auto-create/delete
+   - **Manage Roles** ← required for static-channel lock/unlock (editing
+     channel permission overwrites is gated on this, not Manage Channels)
+4. In Pi, run `/discord setup` to configure the bot, then `/discord start` to
+   connect. If the bot should only accept prompts from specific people, set
+   `allowedUserIds` before connecting.
+
+## Usage
+
+```
+/discord setup        — configure token, server ID, optional category
+/discord start        — create channel + connect
+/discord stop         — delete channel + disconnect
+/discord status       — show connection state
+/discord open-config  — edit config JSON in Pi's editor
+```
+
+### Setup prompts
+
+| Field | Where to find it |
+|-------|-----------------|
+| Bot token | Discord Developer Portal → Bot → Token |
+| Guild (Server) ID | Right-click server → Copy Server ID (needs Developer Mode) |
+| Category ID | Right-click a category → Copy Category ID (optional — channels go to server root otherwise) |
+| Allowed user IDs | Right-click a user → Copy User ID (leave empty to allow everyone) |
+
+Config is stored at `~/.pi/agent/pi-discord-remote/config.json`.
+
+### Environment variables (alternative to config file)
+
+For CI or headless setups, you can skip `setup` entirely and set these env vars:
+
+| Variable | Description |
+|----------|-------------|
+| `DISCORD_TOKEN` | Bot token (overrides config file) |
+| `DISCORD_GUILD_ID` | Guild (server) ID |
+| `DISCORD_CATEGORY_ID` | Optional category ID |
 
 ## Fork additions
 
@@ -318,52 +397,6 @@ config without printing the token; it does not test channel permissions.
 ```bash
 node packages/discord-remote/test-connect.mjs
 ```
-
-## Bot setup
-
-1. Create a bot at [discord.com/developers/applications](https://discord.com/developers/applications)
-2. Under **Bot → Privileged Gateway Intents**, enable **Message Content**
-3. Invite the bot to your server with these permissions:
-   - Read Messages / View Channels
-   - Send Messages
-   - Add Reactions
-   - **Manage Channels** ← required for auto-create/delete
-   - **Manage Roles** ← required for static-channel lock/unlock (editing
-     channel permission overwrites is gated on this, not Manage Channels)
-4. In Pi, run `/discord setup` to configure the bot, then `/discord start` to
-   connect. If the bot should only accept prompts from specific people, set
-   `allowedUserIds` before connecting.
-
-## Usage
-
-```
-/discord setup        — configure token, server ID, optional category
-/discord start        — create channel + connect
-/discord stop         — delete channel + disconnect
-/discord status       — show connection state
-/discord open-config  — edit config JSON in Pi's editor
-```
-
-### Setup prompts
-
-| Field | Where to find it |
-|-------|-----------------|
-| Bot token | Discord Developer Portal → Bot → Token |
-| Guild (Server) ID | Right-click server → Copy Server ID (needs Developer Mode) |
-| Category ID | Right-click a category → Copy Category ID (optional — channels go to server root otherwise) |
-| Allowed user IDs | Right-click a user → Copy User ID (leave empty to allow everyone) |
-
-Config is stored at `~/.pi/agent/pi-discord-remote/config.json`.
-
-### Environment variables (alternative to config file)
-
-For CI or headless setups, you can skip `setup` entirely and set these env vars:
-
-| Variable | Description |
-|----------|-------------|
-| `DISCORD_TOKEN` | Bot token (overrides config file) |
-| `DISCORD_GUILD_ID` | Guild (server) ID |
-| `DISCORD_CATEGORY_ID` | Optional category ID |
 
 ## Config reference
 
