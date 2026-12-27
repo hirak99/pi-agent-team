@@ -86,9 +86,9 @@ const POLL_EXAMPLE = [
 	"Examples:",
 	"- Periodic wakeup every hour: watch_create_poll(name=\"tick\", every_seconds=3600, run=\"false\") (\"false\" exits non-zero every run, so one notification per hour).",
 	"- Watch a GitHub issue for new replies:",
-	"  run: \"latest=$(gh issue view 157 --repo hirak99/process_graph --json comments --jq '.comments[-1].id // empty' 2>/dev/null) || exit 0; last=$(cat \\\"$WATCH_STATE/last\\\" 2>/dev/null); [ -n \\\"$latest\\\" ] && [ \\\"$latest\\\" != \\\"$last\\\" ] && { echo \\\"$latest\\\" > \\\"$WATCH_STATE/last\\\"; echo \\\"new comment on #157\\\"; exit 1; }; exit 0\"",
+	"  run: \"latest=$(gh issue view 157 --repo owner/repo --json comments --jq '.comments[-1].id // empty' 2>/dev/null) || exit 0; last=$(cat \\\"$WATCH_STATE/last\\\" 2>/dev/null); [ -n \\\"$latest\\\" ] && [ \\\"$latest\\\" != \\\"$last\\\" ] && { echo \\\"$latest\\\" > \\\"$WATCH_STATE/last\\\"; echo \\\"new comment on #157\\\"; exit 1; }; exit 0\"",
 	"  Keep your cursor in $WATCH_STATE so restarts do not re-notify. The comment id is an opaque string: compare it, never parse it.",
-	"  gh pr view --json comments covers only conversation replies, not inline review comments. Each poll spends GraphQL quota (~60 points/hour/watch at every 60s), so keep the number of watches modest. In process_graph workspaces, replace gh with $HOME/discord/server_devops/bin/gh-local per AGENTS.md.",
+	"  gh pr view --json comments covers only conversation replies, not inline review comments. Each poll spends GraphQL quota (~60 points/hour/watch at every 60s), so keep the number of watches modest. Follow your project's AGENTS.md and replace gh with the approved wrapper if required.",
 ].join("\n");
 
 const STREAM_EXAMPLE = [

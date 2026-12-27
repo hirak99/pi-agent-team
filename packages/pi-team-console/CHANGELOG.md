@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2026-12-27
+
+- After updating, restart the hub and refresh your browser.
+- New messages and tool calls no longer reset your scroll position inside an open chip or collapse the long reply you're reading.
+- Pinch-zooming in Desktop site mode on a phone no longer moves the message box up.
+
 ## 0.3.0 - 2026-12-27
 
 - After updating, restart the hub and `/reload` your Pi sessions. Sessions the Console started before the update have no Terminal tab until you close and start them again.

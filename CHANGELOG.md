@@ -13,6 +13,13 @@ Each package is versioned and released independently.
 
 The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Watch, Background Jobs and Compact At.
 
+## 0.3.0 - 2026-12-27
+
+- After updating, run `/reload` in each idle Pi session.
+- Local scripts and services can now notify a registered agent with `pi-notify`. Notices wait for offline agents and arrive in batches at least 30 seconds apart. Agents can temporarily mute a noisy source.
+- Tools can identify the agent that launched them by reading `PI_TEAM_AGENT_ID`. The UUID stays the same if the agent is renamed.
+- Pressing Esc or Stop no longer loses queued team messages, task updates, watch alerts or background job notifications. The agent sees them on its next turn.
+
 ## 0.2.0 - 2026-12-27
 
 - Job records moved from `.pi/jobs/` in your project to `~/.pi/agent/pi-agent-team/jobs/`. Fully restart a Pi session to move its records; `/reload` keeps using the old folder. Old folders of sessions you won't start again can be deleted by hand.

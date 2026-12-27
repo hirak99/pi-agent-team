@@ -1,6 +1,6 @@
 {
   "name": "pi-agentic-team",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Filesystem-backed team registration and messaging for Pi agents",
   "license": "Apache-2.0",
   "type": "module",
@@ -37,7 +37,7 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "pi-durable-inbox": "^0.1.0"
+    "pi-durable-inbox": "^0.2.0"
   },
   "repository": {
     "type": "git",

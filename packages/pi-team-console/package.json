@@ -1,6 +1,6 @@
 {
   "name": "pi-team-console",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A self-hosted web interface for Pi. Chat with your agents from your desktop or phone, see what they're working on, and get notified when they need you.",
   "license": "Apache-2.0",
   "type": "module",
@@ -31,7 +31,7 @@
     "marked": "^15.0.0",
     "mermaid": "13.0.0",
     "openid-client": "^6.9.1",
-    "pi-agentic-team": "^0.1.0",
+    "pi-agentic-team": "^0.2.0",
     "@hirak99/pi-discord-remote": "^0.3.0",
     "web-push": "4.0.0",
     "ws": "^8.18.0"
