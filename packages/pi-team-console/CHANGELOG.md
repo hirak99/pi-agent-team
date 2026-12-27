@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-12-27
+
+- After updating, restart the hub and `/reload` your Pi sessions. Sessions the Console started before the update have no Terminal tab until you close and start them again.
+- **Start** reopens an offline agent's session from the Console.
+- `/quit` in the chat box quits a session, after a confirmation.
+- The Terminal tab shows colors. **Detach terminal** is gone, and **Reconnect** appears only if the view drops.
+- The model picker lists every model you can use, even in a session limited to a few in the terminal.
+- HTML in messages shows as typed, so `a<b and b>c` no longer loses characters or turns bold. Only `<br>`, `<details>` and `<summary>` still work.
+- Separators, table borders and quote bars are visible in your own messages.
+- Sessions started from the Console now find your team. Before, they could start without it.
+- Sessions started from the Console keep their Terminal tab under a group-writable home folder.
+
 ## 0.2.0 - 2026-12-24
 
 - Agents stopped at a terminal prompt or a question now show a red **!**, so they no longer look like agents waiting on subagents. Terminal prompts count in **Needs you**, and folded and muted teams show how many are waiting.
