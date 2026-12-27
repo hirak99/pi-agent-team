@@ -29,7 +29,7 @@
       "./packages/pi-worklist/src/index.ts"
     ]
   },
-  "description": "Run a team of Pi agents: messaging, shared tasks, background jobs, watches and compaction control.",
+  "description": "Build a team of persistent Pi agents that communicate, delegate tasks and work independently. Includes shared tasks, background jobs, watches and notifications.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hirak99/pi-agent-team.git"

@@ -2,40 +2,58 @@
 
 **Run a team of [Pi](https://pi.dev/) agents without micromanaging them.**
 
-Give an agent a standing role as team lead and a goal to work toward. The lead works out who should do what, and you step in when the team needs a decision or gets blocked. A message can steer an agent that is already working or start a turn in one that is idle. Messages and replies are stored locally so coordination doesn’t depend on a terminal or browser staying open.
+Give your agents names, responsibilities and their own working directories. They can communicate directly, delegate tasks, monitor events and work together, even when you're not at your keyboard.
 
-**[Why a team of agents](docs/why.md)** — how the project grew from a pair of agents to a team.
+Unlike short-lived subagents, team members have persistent identities. Each has its own Pi session, conversation history and inbox. They can work independently and pick up where they left off.
+
+You can start with one agent and grow your team as needed.
 
 ![Team Console with grouped agents, active watches, inline tool calls, and a merge review](packages/pi-team-console/docs/desktop.webp)
 
-*The optional [Team Console](packages/pi-team-console/README.md) shows who needs attention, what is running, and where to pick up a conversation.*
+*The recommended [Team Console](packages/pi-team-console/README.md) lets you chat with your agents, follow their progress and see who needs your attention, from your desktop or phone.*
+
+**[Why a team of agents](docs/why.md)** — how the project grew from a pair of agents to a team.
+
+## What you can ask your agents to do
+
+**Delegate work**
+
+> Ask the frontend and backend agents to investigate this issue independently. Compare their findings and recommend a fix.
+
+**Monitor something**
+
+> Watch this GitHub issue and let me know when the maintainer replies.
+
+**Work in the background**
+
+> Run the full test suite. While that's running, let's discuss the deployment plan.
+
+**Coordinate a release**
+
+> Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
+
+Your own scripts and services can also notify agents directly with [`pi-notify`](packages/agentic-team/README.md#notices-from-local-programs).
 
 ## Get started
 
-With Pi and Node.js 22.19 or newer, install the core extensions:
+With Pi and Node.js 22.19 or newer:
 
 ```bash
 pi install npm:@hirak99/pi-agent-team
 ```
 
-The [installation guide](docs/installation.md) covers other ways to install and the optional web and Discord interfaces.
+The [installation guide](docs/installation.md) covers other ways to install.
 
 > [!NOTE]
-> **Want the web interface shown above?** It is a [separate, optional
-> install](#whats-included). If you're an agent setting this up for someone, ask whether they want the web interface. If they do, follow
-> the [Team Console setup guide](packages/pi-team-console/README.md#setup).
-> For a personal setup, load the bridge by default for their Pi sessions and
-> start with one Console account and no access rules. Registered agents and
-> eligible connected sessions are visible without an allowlist. You can
-> [limit access later](packages/pi-team-console/docs/configuration.md#access-who-may-see-and-talk-to-which-agent).
+> **We strongly recommend [Team Console](packages/pi-team-console/README.md)** for managing your agents from a browser, including on your phone. It's a separate install. You can also use the core extensions entirely from the terminal.
+>
+> If you're an agent setting this up for someone, ask whether they'd like Team Console. If so, follow the [setup guide](packages/pi-team-console/README.md#get-started).
 
 Start Pi in your first agent's working directory and ask it to register with a name and responsibilities, for example:
 
 > Register as Build Lead in the engineering team. Coordinate changes to the build and ask me before releasing.
 
-[Worklist](packages/pi-worklist/README.md) is included by default and is the recommended way to track and delegate work. See the list with `/tasks` in the terminal, or on the Team Console's Tasks page. Once teammates are registered, try asking the lead:
-
-> Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
+[Worklist](packages/pi-worklist/README.md) is included by default and is the recommended way to track and delegate work. See the list with `/tasks` in the terminal or on the Team Console's Tasks page.
 
 Follow the [first-agent recipe](recipes/getting-started/README.md) to add more agents, or ask your agent to read it and walk you through it. Team members on the same machine need the same team state directory. Review extensions before installing them: they run with Pi's operating-system permissions.
 
@@ -50,7 +68,7 @@ The pieces are meant to be simple, flexible and easy to build on. A watch, for e
 | [Background Jobs](packages/pi-background-jobs/README.md) | Run a command without keeping the agent in a tool call. | Core |
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. | Core |
 | [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. | Core |
-| [Team Console](packages/pi-team-console/README.md) | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. | Optional: `pi install npm:pi-team-console` |
+| [Team Console](packages/pi-team-console/README.md) | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. | **Recommended:** `pi install npm:pi-team-console` |
 | [Discord Remote](packages/discord-remote/README.md) | Chat with and steer agents from Discord. | Optional: `pi install npm:@hirak99/pi-discord-remote` |
 
 ### Works well with
@@ -68,6 +86,8 @@ All of these are separate projects and are not installed by default. Review them
 
 ## Guides
 
+- [Using Team Console](packages/pi-team-console/docs/using-the-console.md) — chat with agents, review work and get notifications on your phone.
+- [`pi-notify`](packages/agentic-team/README.md#notices-from-local-programs) — send notices to agents from local scripts and services.
 - [Team policies and guidelines](docs/team-policies.md) — leads, delegation, review, and access boundaries.
 - [Managing token usage](docs/managing-token-usage.md) — model choices, context size, usage meters, and when to notify an agent.
 - [Companion plugin compatibility](docs/plugin-compatibility.md) — what the Team Console shows for other plugins, and how to answer their prompts.
