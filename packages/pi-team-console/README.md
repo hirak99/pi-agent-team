@@ -1,37 +1,57 @@
 # pi-team-console
 
-Team Console is an optional, sign-in-protected web interface for working with a
-team of Pi agents. See who is working or needs a decision, pick up conversations,
-and keep reviews and highlights on a board.
+**Work with your Pi agents from your browser, on your desktop or phone.**
+
+Leave your agents running on your machine and pick up the conversation from
+wherever you are. Follow their progress, steer their work and step in when
+they need a decision.
 
 ![Team Console on desktop: expanded Engineering team, collapsed Machine Learning team, active watches, and a merge review](docs/desktop.webp)
 
-The **hub** serves the web app and stores chat history. It runs independently
-of Pi. The **bridge** is an opt-in extension that forwards session activity to
-the hub and delivers prompts from the browser. Both run on the same host under
-the same OS account. The separate `team_*` tools work without either one.
+## What you can do
 
-The tasks panel shows open work from [Worklist](../pi-worklist/README.md),
-the suite's default task provider. It also supports existing `pi-tasks` session
-files. See [task provider compatibility](../../docs/plugin-compatibility.md).
+- **Chat with your agents.** Continue conversations, inspect tool calls and send
+  instructions while an agent is working.
+- **See who needs you.** Get notified when an agent has a question or needs a
+  review. Keep important results and pending decisions on a board.
+- **Manage your sessions.** Start and stop agents, switch models and thinking
+  levels, and view their terminals.
+- **Manage a team.** Organize agents into groups, track delegated tasks, and see
+  active watches and background jobs.
+- **Use it on your phone.** [Install it as a web app and enable push notifications](docs/using-the-console.md#install-as-an-app-and-notifications).
 
-## Setup
+| Chat | Review board |
+| --- | --- |
+| ![Chat with an agent on a phone](docs/phone-chat.webp) | ![Pending reviews on a phone](docs/phone-board.webp) |
 
-Use an existing Pi installation and Node.js 22.19 or newer. **Install the core
-extensions along with the Console:**
+Team Console is self-hosted, with password-protected access, optional Google
+sign-in and configurable access for multiple users.
+
+<a name="setup"></a>
+
+## Get started
+
+You can use Team Console with your existing Pi sessions, even if you only run
+one agent.
+
+**We strongly recommend installing [Pi Agent Team](https://github.com/hirak99/pi-agent-team)
+alongside Team Console.** It lets your agents communicate, delegate tasks, run
+background jobs and watch for events. The Console brings these together in one
+place.
+
+With Pi and Node.js 22.19 or newer:
 
 ```bash
-pi install npm:@hirak99/pi-agent-team   # core: teams, tasks, watches, background jobs
+pi install npm:@hirak99/pi-agent-team
 pi install npm:pi-team-console
 ```
 
-The Console is built to show and steer a team. Without the core extensions you
-can still chat with your sessions, but there are no teams, tasks, watches or
-background jobs.
+Already installed Team Console from pi.dev? You only need the first command
+above to add Pi Agent Team. For other ways to install, see the
+[installation guide](../../docs/installation.md).
 
-For your first, personal Console, keep one login and leave agent access rules
-unset. No agent allowlist is needed. For other ways to install, see
-[Install and run the extensions](../../docs/installation.md).
+For a personal Console, keep one login and leave agent access rules unset.
+No agent allowlist is needed.
 
 **First-operator permissions.** When setting up a Console for its trusted owner
 (including automated setup), explicitly enable all available operator
@@ -47,37 +67,63 @@ cd ~/.pi/agent/npm
 ./node_modules/.bin/pi-team-console serve
 ```
 
-`init` prompts for a password and creates `~/.pi/agent/pi-team-console/config.json`
-(mode `0600`). Open `http://127.0.0.1:8787/` and sign in. The `init` command
-accepts `--password-stdin` for scripting. Passwords need at least 10 characters
-and are stored as scrypt hashes.
-
-From a checkout of this repository, run `npm install` there and use the same
-`./node_modules/.bin/pi-team-console` commands from its root.
+Choose a password of at least 10 characters when `init` prompts you. Leave
+`serve` running, open `http://127.0.0.1:8787/` on the same machine and sign in
+as `operator`. To connect from your phone, see the
+[deployment guide](docs/deployment.md#serve-below-a-path-with-tailscale).
 
 <a name="2-load-the-bridge-in-pi"></a>
 
 ### 2. Connect your Pi sessions
 
-`pi install` already loads the bridge in new Pi sessions. In an existing **idle**
-session, run `/reload`, then `/web status` to verify the connection. Leave busy
-sessions alone until they are idle.
+New Pi sessions connect automatically. For an existing session, wait until it
+is **idle**, then run `/reload` in Pi. Check the connection with `/web status`.
 
-With a checkout, add the absolute path to
-`packages/pi-team-console/src/bridge/index.ts` to the `extensions` array in
-`~/.pi/agent/settings.json`, or try it in one session with
-`pi -e "$PWD/packages/pi-team-console/src/bridge/index.ts"`.
+In the Console sidebar, expand **Other sessions** to find sessions that haven't
+registered as team members. With one login and no access rules, you can also see
+all registered agents, including offline ones.
 
-With one login and no access rules, you can see all agents in the hub's team
-registry, including offline agents. Connected, unregistered Pi sessions are
-listed under **Other sessions**; expand that section to see them. Only top-level
-TUI and RPC sessions with the bridge loaded connect, not subagents or print/JSON
-runs. Chat from before the bridge was loaded is not imported. If an expected
-agent is missing, check `/web status`, then follow
+## Try it out
+
+Pick a session in the sidebar and send it a message:
+
+> Read the README in this project. What does it do, and how do I run the tests?
+> Don't change anything.
+
+Click a tool call in the chat to see what the agent ran. If you installed Pi
+Agent Team, try giving the agent a name and a role:
+
+> Register as Build Lead in the engineering team. Coordinate changes to the
+> build and ask me before releasing.
+
+The agent now appears by name in the sidebar. Follow the
+[first-agent recipe](../../recipes/getting-started/README.md) to add teammates.
+
+## How it works
+
+The **hub** serves the web app and stores chat history. It runs independently
+of Pi. The **bridge** is the extension that `pi install npm:pi-team-console`
+loads in Pi. It forwards session activity to the hub and delivers prompts from
+the browser. Both run on the same host under the same OS account. The separate
+`team_*` tools work without either one.
+
+Only top-level TUI and RPC sessions with the bridge loaded connect, not
+subagents or print/JSON runs. Chat from before the bridge was loaded is not
+imported. If a session is missing, check `/web status`, then follow
 [bridge troubleshooting](docs/deployment.md#troubleshoot-the-bridge).
 
+`init` creates `~/.pi/agent/pi-team-console/config.json` (mode `0600`) and
+stores passwords as scrypt hashes. For scripting, use `--password-stdin`.
 Stop a foreground hub with `Ctrl+C` and rerun `serve` to restart it. For
 unattended startup, see [Deployment](docs/deployment.md).
+
+### Running from a checkout
+
+Instead of the npm packages, follow the [checkout instructions](../../docs/installation.md)
+and run the same `./node_modules/.bin/pi-team-console` commands from the
+repository root. Add the absolute path to `packages/pi-team-console/src/bridge/index.ts`
+to the `extensions` array in `~/.pi/agent/settings.json`, or try it in one
+session with `pi -e "$PWD/packages/pi-team-console/src/bridge/index.ts"`.
 
 ### Later: add another user or limit access
 
@@ -94,6 +140,9 @@ grant. To keep seeing them yourself, set `access.users.operator.ephemeral` to
 
 - **[Using the Console](docs/using-the-console.md):** find agents, send messages,
   handle reviews, switch models, use Scratch and the terminal, and get notified.
+- **[Tasks](docs/using-the-console.md#browse-all-tasks):** track open work from
+  [Worklist](../pi-worklist/README.md), the default task provider. Existing
+  `pi-tasks` session files are [also supported](../../docs/plugin-compatibility.md).
 - **[Permission prompts](docs/permission-prompts.md):** approve or deny an
   agent's risky commands from the browser.
 - **[Configuration](docs/configuration.md):** manage user access, sidebar groups,

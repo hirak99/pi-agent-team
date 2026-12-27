@@ -1,7 +1,7 @@
 {
   "name": "pi-team-console",
   "version": "0.3.0",
-  "description": "Team console for Pi agents: a password-protected web interface to chat with, watch and manage a team of agents (live status, reviews, highlights, bookmarks, muting), plus a bridge extension that connects each Pi session to it.",
+  "description": "A self-hosted web interface for Pi. Chat with your agents from your desktop or phone, see what they're working on, and get notified when they need you.",
   "license": "Apache-2.0",
   "type": "module",
   "keywords": [
