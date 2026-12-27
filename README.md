@@ -18,11 +18,13 @@ You can start with one agent and grow your team as needed.
 
 ### Set up a team and give it a long-term goal
 
-> MLE 2 and MLE 3 now report to you. Your goal is to improve our VLM's performance by fine-tuning it on our data.
+> Your goal is to improve our VLM's performance by fine-tuning it on our data.
 >
-> Explore different approaches, distribute experiments among your team, and autonomously find ways to improve the results. Keep track of what you've tried and what you've learned.
+> Pursue this goal autonomously. Explore different approaches, run experiments and keep track of what you've tried and what you've learned.
 >
 > Send me a highlight whenever you achieve a meaningful improvement. Send me a review request if you're blocked or need a decision from me.
+>
+> Two agents, MLE1 and MLE2, are now assigned to work with you. Please lead the team, give each agent an area to own, and guide them towards our goal.
 
 ### Give an agent a standing responsibility
 
