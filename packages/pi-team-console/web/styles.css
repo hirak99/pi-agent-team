@@ -384,6 +384,8 @@ body.show-terminal .toast { pointer-events:none; }
 .bubble { padding:10px 14px; border-radius:12px; overflow-wrap:anywhere; }
 .t0 .bubble { background:var(--user-a); } .t1 .bubble { background:var(--user-b); }
 .t2 .bubble { background:var(--user-c); } .t3 .bubble { background:var(--user-d); }
+/* Your messages are tinted, where the usual line colour vanishes (separators, tables, quotes). */
+.msg:not(.bot) .bubble { --line:#ffffff40; }
 .bot .bubble { background:var(--panel); border:1px solid var(--line); }
 .md > :first-child { margin-top:0; } .md > :last-child { margin-bottom:0; }
 .md p { margin:0 0 .6em; } .md p:last-child { margin-bottom:0; }
