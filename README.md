@@ -75,7 +75,7 @@ All of these are separate projects and are not installed by default. Review them
 
 ## Development and licenses
 
-See the [changelog](CHANGELOG.md) for what changed in each release of the core package.
+See the [changelog](CHANGELOG.md) for release notes across all packages.
 
 See the [contributing guidelines](CONTRIBUTING.md) for testing and opening a pull request.
 

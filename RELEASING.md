@@ -18,7 +18,7 @@ The core (`.`) ships the source of `agentic-team`, `pi-background-jobs`, `pi-com
 ## Steps
 
 1. From a clean, up-to-date `main`: `npm install && npm run build && npm run check`.
-2. Find what changed since the last release, which is the last commit that edited the package's `CHANGELOG.md` (libraries: its `version`): `git log <commit>..HEAD -- <directories>`.
+2. Find the commit that added the current version heading, not the last edit to the changelog. For example, for core 0.2.0 use `git log -1 -S'## 0.2.0 - ' -- CHANGELOG.md`. For libraries, use the last change to `version` in `package.json`. Review `git log <commit>..HEAD -- <directories>`.
 3. Raise `version` (last digit for fixes, middle for features or breaking changes) and add `## <version> - <date>` to the changelog. After a middle digit, update dependents' `^` ranges and run `npm install`.
 4. `npm pack` and try each tarball with `pi --no-extensions -e <installed directory>`.
 5. Show the maintainer the versions and entries, then commit and push once approved.

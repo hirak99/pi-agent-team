@@ -1,6 +1,17 @@
 # Changelog
 
-Core package (`@hirak99/pi-agent-team`): Agentic Team, Worklist, Watch, Background Jobs and Compact At.
+Each package is versioned and released independently.
+
+| Package | Release notes |
+| --- | --- |
+| Pi Agent Team (core) | [Below](#pi-agent-team) |
+| Team Console | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-console/CHANGELOG.md) |
+| Agentic Team (standalone) | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/agentic-team/CHANGELOG.md) |
+| Discord Remote | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/discord-remote/CHANGELOG.md) |
+
+## Pi Agent Team
+
+The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Watch, Background Jobs and Compact At.
 
 ## 0.2.0 - 2026-12-27
 
