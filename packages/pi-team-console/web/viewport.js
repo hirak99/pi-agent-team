@@ -8,8 +8,9 @@ export function initViewport() {
 	if (!vv) return;
 	const root = document.documentElement;
 	const apply = () => {
-		// While pinch-zoomed the visual viewport is smaller too; keep the normal layout then.
-		if (vv.scale > 1.01) return void root.style.removeProperty("--app-h");
+		// Desktop site on a phone can start far below 100% scale. Pinching narrows the visible
+		// width relative to the page; the keyboard only shortens it. Allow 1px for rounding.
+		if (vv.width + 1 < root.clientWidth) return void root.style.removeProperty("--app-h");
 		root.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
 		// The browser may have panned the page up to show the focused field; undo it so the header stays put.
 		if (window.scrollY !== 0 || vv.offsetTop !== 0) window.scrollTo(0, 0);
