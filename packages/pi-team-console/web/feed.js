@@ -6,10 +6,9 @@ import { latestLabel, liveAction, needsMoreNewer, showLatest, wantsNewer } from 
 import { esc, renderInline, renderMarkdown, stripTagLine, parseTags, fmtTime, dur } from "./render.js";
 import { imagePath } from "./paths.js";
 import { rememberMermaidViews, renderMermaid } from "./mermaid-diagrams.js";
+import { captureReading, foldMessages, restorePanel } from "./feed-reading.js";
 
 const $ = (id) => document.getElementById(id);
-const FOLD_OVER = 320; // fold bubbles taller than this ...
-const FOLD_TO = 190; // ... down to this (see .body.collapsed in styles.css)
 
 let stick = true; // user is at (or wants to be at) the bottom
 let lastTop = 0;
@@ -122,13 +121,14 @@ function botHtml(m, marks, newestId) {
 		return head + (cls ? `<div class="bubble">${taglineHtml(marks)}${figure}</div>` : figure) + actionsHtml(marks, true, false) + "</div></div>";
 	}
 	const foldable = !flagSet && !marks.highlight && m.id !== newestId;
+	const foldAttrs = m.id === newestId ? ` data-latest="${esc(m.id)}"` : foldable ? ` data-fold="1" data-id="${esc(m.id)}"` : "";
 	const flagbar = flagSet && marks.flag.forYou !== false
 		? `<div class="flagbar">${canChat() ? '<button class="btn pri" data-act="reply">Reply</button>' : ""}<button class="btn" data-act="reviewed" data-mark="${esc(marks.flag.id)}">✓ Reviewed</button><span>open for ${esc(dur(marks.flag.at))}</span></div>`
 		: "";
 	const cleared = marks.flag?.state === "cleared" && !marks.highlight
 		? `<div class="cleared-note">✓ ${marks.flag.answered ? "Answered" : "Reviewed"} by ${esc(nameOf(marks.flag.clearedBy))}${marks.flag.clearedAt ? ` · ${esc(fmtTime(marks.flag.clearedAt))}` : ""}</div>`
 		: "";
-	return head + `<div class="bubble">${taglineHtml(marks)}<div class="body md"${foldable ? ` data-fold="1" data-id="${esc(m.id)}"` : ""}>${md(m.id, m.text, !!(marks.flag || marks.highlight), m.role === "assistant")}</div>` +
+	return head + `<div class="bubble">${taglineHtml(marks)}<div class="body md"${foldAttrs}>${md(m.id, m.text, !!(marks.flag || marks.highlight), m.role === "assistant")}</div>` +
 		(foldable ? '<div class="more" hidden></div>' : "") + flagbar + cleared + `</div>${actionsHtml(marks, true)}</div></div>`;
 }
 
@@ -172,7 +172,7 @@ function noteHtml(m) {
 	return (
 		`<div class="note clickable${open ? " open" : ""}" data-tid="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${open}" title="Click to read">` +
 		`<div class="md">${md(m.id, m.text, false)}</div></div>` +
-		(open ? `<div class="tdetail"><div class="thead">${esc(fmtTime(m.ts))}</div><pre>${esc(m.body)}</pre></div>` : "")
+		(open ? `<div class="tdetail"><div class="thead">${esc(fmtTime(m.ts))}</div><pre data-detail="${esc(m.id)}">${esc(m.body)}</pre></div>` : "")
 	);
 }
 
@@ -188,26 +188,13 @@ function toolDetailHtml(m) {
 	return (
 		`<div class="tdetail"><div class="thead"><b>${esc(t.label ?? m.text)}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
-		(t.detail ? `<pre>${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
+		(t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
 		"</div>"
 	);
 }
 
-/** Collapse tall bubbles; safe to call repeatedly (e.g. after images or fonts load). */
 export function applyFolding() {
-	for (const body of $("feed").querySelectorAll(".body[data-fold]")) {
-		const more = body.nextElementSibling;
-		if (!more || !more.classList.contains("more")) continue;
-		body.classList.remove("collapsed");
-		if (body.scrollHeight <= FOLD_OVER) {
-			more.hidden = true;
-			continue;
-		}
-		const open = store.expanded.has(body.dataset.id);
-		body.classList.toggle("collapsed", !open);
-		more.hidden = false;
-		more.textContent = open ? "Show less ▴" : "Show more ▾";
-	}
+	foldMessages($("feed"), store.expanded);
 }
 
 /**
@@ -222,6 +209,7 @@ export function renderFeed(mode = "keep") {
 	// "reveal": a window around a jumped-to message; the caller scrolls to it.
 	if (mode === "replace") stick = !store.hasNewer;
 	if (mode === "reveal") stick = false;
+	const reading = mode === "replace" || mode === "reveal" ? null : captureReading(feed);
 	rememberMermaidViews(feed);
 	feed.innerHTML = feedHtml();
 	renderMermaid(feed, () => {
@@ -229,10 +217,11 @@ export function renderFeed(mode = "keep") {
 		if (stick && !store.hasNewer) feed.scrollTop = feed.scrollHeight;
 		updateLatest();
 	});
-	applyFolding();
+	foldMessages(feed, store.expanded, reading?.latest);
+	const panelTop = restorePanel(feed, reading?.panel);
 	if (mode === "replace" || (mode === "append" && stick)) feed.scrollTop = feed.scrollHeight;
 	else if (mode === "prepend") feed.scrollTop = prevTop + (feed.scrollHeight - prevHeight);
-	else if (mode !== "reveal") feed.scrollTop = prevTop;
+	else if (mode !== "reveal") feed.scrollTop = panelTop ?? prevTop;
 	lastTop = feed.scrollTop;
 	if (stick && !store.hasNewer) store.newCount = 0;
 	// After "reveal" the caller scrolls first; the scroll event then pages in whatever is needed.
