@@ -9,10 +9,9 @@ const DAY = 24 * 60 * MINUTE;
 
 /** See docs/adr/0004-local-program-notifications.md. */
 export const LIMITS = {
-	gapMs: 2 * MINUTE,
+	gapMs: 30_000,
 	perSource: 20,
 	perAgent: 100,
-	perDay: 200,
 	warnAfter: 10,
 	warnWindowMs: 30 * MINUTE,
 	textLength: 500,
@@ -139,13 +138,14 @@ export class NoticeStore {
 		return this.transaction(() => {
 			const notices = this.db.prepare("SELECT source, text, at, delivery FROM notices WHERE agent = ? ORDER BY id").all(agent);
 			if (!notices.length || notices.some((notice) => notice.delivery !== null)) return undefined;
-			this.db.prepare("DELETE FROM deliveries WHERE agent = ? AND at <= ?").run(agent, now - DAY);
+			// Ignore future timestamps if the clock was set back.
+			const recent = this.db.prepare("SELECT 1 FROM deliveries WHERE agent = ? AND at > ? AND at <= ? LIMIT 1").get(agent, now - LIMITS.gapMs, now);
+			if (recent) return undefined;
+
+			// Only the latest claim is needed across restarts. Older versions kept a day's worth.
+			this.db.prepare("DELETE FROM deliveries WHERE agent = ?").run(agent);
 			this.db.prepare("DELETE FROM delivered_sources WHERE agent = ? AND at <= ?").run(agent, now - LIMITS.warnWindowMs);
 			this.db.prepare("DELETE FROM mutes WHERE agent = ? AND until <= ?").run(agent, now);
-			const { count, first } = this.db.prepare("SELECT count(*) AS count, min(at) AS first FROM deliveries WHERE agent = ?").get(agent);
-			// A time ahead of the clock means the clock was set back. It must not block deliveries until it catches up.
-			const recent = this.db.prepare("SELECT 1 FROM deliveries WHERE agent = ? AND at > ? AND at <= ? LIMIT 1").get(agent, now - LIMITS.gapMs, now);
-			if (recent || count >= LIMITS.perDay) return undefined;
 
 			const id = randomUUID();
 			this.db.prepare("UPDATE notices SET delivery = ? WHERE agent = ?").run(id, agent);
@@ -161,7 +161,6 @@ export class NoticeStore {
 				id,
 				notices: notices.map(({ source, text, at }) => ({ source, text, at })),
 				noisy,
-				...(count + 1 >= LIMITS.perDay ? { limitedUntil: (first ?? now) + DAY } : {}),
 			};
 		});
 	}

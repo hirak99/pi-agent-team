@@ -336,9 +336,10 @@ If only one agent needs it, a [watch](../pi-watch/README.md) is simpler.
   open and where.
 
 A busy agent gets notices between tool calls, an idle one is woken, and an offline
-one gets them when it next starts. Everything waiting arrives as one message, at
-most every 2 minutes and 200 times in 24 hours. Up to 20 notices per source, and
-100 in all, can wait for an agent.
+one gets them when it next starts. The first notice after a quiet spell goes
+through immediately. Further notices arrive together, at least 30 seconds
+between batches. There is no daily limit. Up to 20 notices per source and 100
+in all can wait for an agent.
 
 | Exit code | Meaning |
 | --- | --- |

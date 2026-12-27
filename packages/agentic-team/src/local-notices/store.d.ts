@@ -11,12 +11,10 @@ export interface NoticeDelivery {
 	notices: Notice[];
 	/** Sources to warn about now, with how many recent deliveries they were in. */
 	noisy: { source: string; times: number }[];
-	/** Set when this delivery uses up the daily limit: when the next one can happen. */
-	limitedUntil?: number;
 }
 
 export const LIMITS: {
-	gapMs: number; perSource: number; perAgent: number; perDay: number; warnAfter: number; warnWindowMs: number;
+	gapMs: number; perSource: number; perAgent: number; warnAfter: number; warnWindowMs: number;
 	textLength: number; muteMs: number; maxMuteMs: number;
 };
 

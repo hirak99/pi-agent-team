@@ -114,7 +114,7 @@ sequenceDiagram
     participant F as Notice store
     participant S as Agent's session
     P->>F: store a notice
-    Note over S: 2-minute gap has passed
+    Note over S: 30-second gap has passed
     S->>F: claim what is waiting
     S->>S: hand it to the agent
     S->>S: confirm it is saved in the session
@@ -139,28 +139,24 @@ All are fixed in code.
 
 | Limit | Value | When reached |
 | --- | --- | --- |
-| Gap between deliveries to an agent | 2 minutes | Notices wait and arrive together |
+| Gap between deliveries to an agent | 30 seconds | Notices wait and arrive together |
 | Notices waiting from one source | 20 | Exit 3 |
 | Notices waiting in all, per agent | 100 | Exit 3 |
-| Deliveries to an agent in any 24 hours | 200 | Further notices wait |
 
-The first notice after a quiet spell is delivered at once. The 200th delivery
-says the limit was reached and when the next can happen; what is waiting then goes
-out without needing a new notice.
+The first notice after a quiet spell is delivered at once. Notices that arrive
+during the gap go out together when it ends, without needing another notice.
 
 The per-source limit keeps one noisy source from using up every waiting place.
 The total of 100 is a count of notices, not of sources: it stops a bug that sends
 under a new name each time. Adding sources needs no change.
 
 Counting and storing are one transaction, so two senders cannot both take the last
-place. Delivery times are saved per agent, so a reload or a new session does not
-reset the limits. A crash during delivery may use up one of the 200.
+place. The store records the last claim time per agent before handing a batch
+to Pi. A crash, reload or new session does not reset the gap.
 
-The gap stops a burst from waking the agent repeatedly. It does not stop a loop
-that keeps going (720 deliveries a day), which is what the daily limit is for.
-The worst case, if the agent never mutes a runaway source, is 4,000 of its
-notices in a day, or 20,000 from a bug that also changes its name each time. After
-the 200th delivery, all sources wait.
+There is no daily cap. A busy morning should not delay unrelated notices later
+in the day. The gap groups bursts, but a runaway program can still cause up to
+2,880 deliveries per day per agent until it is muted or fixed.
 
 ### Muting
 
@@ -206,8 +202,7 @@ program.
 ## Consequences
 
 - Each program remembers what it already sent, and keeps what was refused. One
-  that repeats "3 unread" every minute reaches the agent every 2 minutes until the
-  daily limit.
+  that repeats "3 unread" every minute can wake the agent every minute.
 - Programs running as another operating system user cannot send.
 - A program that changes its source name gets past a mute. The limits still apply.
 - A source that is useless but quiet never triggers the warning, so its agent is
@@ -241,10 +236,10 @@ Disposable team folders and a stand-in model; no live messages.
 
 - Bad input, hostile source and text, unknown agent, each exit code.
 - Concurrent senders for the last place; a notice arriving during delivery.
-- Gap, grouping, daily limit and warning, with a fake clock.
+- Gap, grouping and noisy-source warnings, with a fake clock.
 - Mute, expiry of a mute, unmute, and a mute during delivery.
 - Kill after storing, before and after the hand-over, and before cleanup.
 - Esc and Stop while a delivery is queued; a tool call longer than the gap.
 - Busy, idle and offline agents; reload, a replaced session and two sessions of
-  one agent; restart at the daily limit.
+  one agent; restart during the gap and continue past 200 deliveries in a day.
 - File permissions.

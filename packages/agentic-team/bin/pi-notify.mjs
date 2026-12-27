@@ -17,7 +17,7 @@ const USAGE = `Usage:
   pi-notify unmute --to <agent-id> [--source <name>]
 
 Leaves a one-way notice for a registered team agent. Its session delivers waiting
-notices together, at most every 2 minutes; an offline agent gets them when it
+notices together, at most every ${LIMITS.gapMs / 1000} seconds; an offline agent gets them when it
 next starts. <name> is lowercase letters, digits, ".", "_" and "-", up to 48.
 <text> is up to ${LIMITS.textLength} characters. A mute lasts 24 hours by default, at most 7 days.
 
