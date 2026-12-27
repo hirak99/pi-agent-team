@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { sendNativeNotification } from "pi-durable-inbox";
+import { createNativeNotifier } from "pi-durable-inbox";
 import { temporaryOutputRoot } from "pi-output-store";
 import { Type } from "typebox";
 
@@ -60,6 +60,7 @@ function jobStatusSummary(task: JobTask) {
 }
 
 export default function backgroundJobsExtension(pi: ExtensionAPI) {
+	const notify = createNativeNotifier(pi);
 	const root = process.env.PI_JOBS_DIR ?? defaultRoot();
 	// Differs from `root` only while a reload keeps a supervisor started by older code.
 	let activeRoot = root;
@@ -75,7 +76,7 @@ export default function backgroundJobsExtension(pi: ExtensionAPI) {
 			status: task.status,
 			error: task.error,
 		};
-		sendNativeNotification(pi, {
+		notify({
 			customType: JOB_NOTIFICATION_TYPE,
 			content: jobNotificationText(task),
 			details,

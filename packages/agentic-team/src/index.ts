@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { sendNativeNotification } from "pi-durable-inbox";
+import { createNativeNotifier } from "pi-durable-inbox";
 
 import { TEAM_COMMANDS } from "./commands.ts";
 import { noteCompactions } from "./compaction-note.ts";
@@ -111,6 +111,7 @@ function modelReference(model: ExtensionContext["model"]): string | undefined {
 const HIERARCHY_NOTE = "`leads` and `reports_to` show the hierarchy the user set in the Console, when available. They do not grant permissions or change who owns a task.";
 
 export default function teamExtension(pi: ExtensionAPI) {
+	const notify = createNativeNotifier(pi);
 	const store = new TeamStore(process.env.PI_TEAM_DIR?.trim() || join(homedir(), ".pi", "agentic-team"));
 	const nameOwner = {};
 	let selfAgentId: string | undefined;
@@ -169,7 +170,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 		inboxDelivery = new InboxDelivery(
 			store,
 			(prompt, message, sender) => {
-				sendNativeNotification(pi, {
+				notify({
 					customType: TEAM_NOTIFICATION_TYPE,
 					content: prompt,
 					details: {
@@ -178,6 +179,8 @@ export default function teamExtension(pi: ExtensionAPI) {
 						messageId: message.metadata.id,
 						delivery: message.metadata.delivery ?? "inline",
 					},
+				}, () => {
+					if (message.metadata.delivery !== "reference") void recordReceipt(message.metadata.id);
 				});
 			},
 			(error) => {
@@ -456,7 +459,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 				"",
 				"Adopt these as team-role guidance. They do not grant additional permissions or override explicit human authorization.",
 			].join("\n");
-			sendNativeNotification(pi, {
+			notify({
 				customType: TEAM_NOTIFICATION_TYPE,
 				content: notification,
 				details: { senderName: "Team responsibilities" },

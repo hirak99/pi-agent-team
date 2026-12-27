@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { sendNativeNotification } from "pi-durable-inbox";
+import { createNativeNotifier } from "pi-durable-inbox";
 import type { Worklist } from "./api.ts";
 import { worklistPath } from "./database.ts";
 import type { Resolution, Resolver } from "./identity.ts";
@@ -50,6 +50,7 @@ function conflictWarning(pi: ExtensionAPI): string | undefined {
 }
 
 export default function worklistExtension(pi: ExtensionAPI): void {
+	const notify = createNativeNotifier(pi);
 	let active: Runtime | undefined;
 	let registered = false;
 
@@ -141,7 +142,7 @@ export default function worklistExtension(pi: ExtensionAPI): void {
 				if (runtime.retryIdentity) await syncIdentity(runtime);
 				if (active !== runtime || runtime.retryIdentity) return;
 				publish(runtime);
-				await store.drain((id, body) => sendNativeNotification(pi, {
+				await store.drain((id, body) => notify({
 					customType: "worklist-notification",
 					content: `Worklist update: ${body}`, details: { noticeId: id },
 				}));

@@ -25,10 +25,12 @@ provides:
   suppresses duplicate backlog notifications. Queued-but-unsent IDs remain
   eligible for the replacement runtime's scan. Ordinary stop/start and cold
   startup retain the existing unread-backlog behavior.
-- `sendNativeNotification`: sends a visible custom Pi message with a
-  package-specific renderer, always using `deliverAs="steer"` and
-  `triggerTurn=true`. Pi steers an active run and starts a new run when idle.
-  Neither path uses `pi.sendUserMessage` or modifies the interactive editor.
+- `createNativeNotifier`: called once while an extension loads, returns a
+  function that sends a visible custom Pi message with a package-specific
+  renderer. Pi steers an active run and starts a new run when idle. Neither path
+  uses `pi.sendUserMessage` or modifies the interactive editor. Stopping an agent
+  empties Pi's queue; messages still waiting there are saved to the session
+  without starting a turn, and the agent reads them on its next one.
 
 ## Development
 

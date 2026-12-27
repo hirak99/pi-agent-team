@@ -29,7 +29,7 @@ export interface DeliveryHooks<Sender extends SenderIdentity = SenderIdentity> {
 
 /**
  * Delivers durable inbox messages through a native custom-message API (e.g.
- * pi.sendMessage via sendNativeNotification). Never writes to the terminal or
+ * pi.sendMessage via createNativeNotifier). Never writes to the terminal or
  * enters Pi's user-input path.
  */
 export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {

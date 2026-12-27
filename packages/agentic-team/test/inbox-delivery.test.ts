@@ -308,6 +308,6 @@ test("terminal input injection is not present in the delivery implementation", a
 	assert.doesNotMatch(index, /wakeTmuxAgent|paste-buffer|send-keys/);
 	assert.doesNotMatch(tmux, /wakeTmuxAgent|paste-buffer|send-keys/);
 	assert.doesNotMatch(index, /pi\.sendUserMessage/);
-	assert.match(index, /sendNativeNotification\(pi, \{/);
+	assert.match(index, /notify\(\{/);
 	assert.match(index, /registerMessageRenderer<TeamNotificationDetails>/);
 });

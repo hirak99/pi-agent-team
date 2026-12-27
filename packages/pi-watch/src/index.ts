@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { InboxDelivery, MessageStore, sendNativeNotification } from "pi-durable-inbox";
+import { createNativeNotifier, InboxDelivery, MessageStore } from "pi-durable-inbox";
 import { temporaryOutputRoot } from "pi-output-store";
 
 import { senderIdentity, statusLine } from "./format.ts";
@@ -100,6 +100,7 @@ const STREAM_EXAMPLE = [
 ].join("\n");
 
 export default function watchExtension(pi: ExtensionAPI) {
+	const notify = createNativeNotifier(pi);
 	const root = process.env.PI_WATCH_DIR ?? join(homedir(), ".pi", "pi-watch");
 	const registry = new WatchRegistry(root, process.env.PI_WATCH_LOG_DIR ?? temporaryOutputRoot("pi-watch"));
 	const outbox = new MessageStore(join(root, "outbox"));
@@ -170,7 +171,7 @@ export default function watchExtension(pi: ExtensionAPI) {
 				},
 			},
 			async (prompt, message, sender) => {
-				sendNativeNotification(pi, {
+				notify({
 					customType: WATCH_NOTIFICATION_TYPE,
 					content: prompt,
 					details: { senderName: sender.name, messageId: message.metadata.id },

@@ -7,5 +7,5 @@ test("watch delivery uses steering custom notifications, never the user-input AP
 	assert.doesNotMatch(source, /pi\.sendUserMessage/);
 	assert.match(source, /registerMessageRenderer<WatchNotificationDetails>/);
 	assert.match(source, /customType: WATCH_NOTIFICATION_TYPE/);
-	assert.match(source, /sendNativeNotification\(pi, \{/);
+	assert.match(source, /notify\(\{/);
 });
