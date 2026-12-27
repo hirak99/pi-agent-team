@@ -308,6 +308,55 @@ Inactive members can be deleted directly. Deleting an active member requires
 - Preserves all inbox history
 - Does not terminate the member's Pi process
 
+## Notices from local programs
+
+Any program or script you run can leave a short, one-way notice for an agent,
+with no setup:
+
+```bash
+pi-notify --to <agent-id> --source github-check --text "New comment on owner/repo#157"
+```
+
+One checker can watch something for the whole team, without a model, and tell only
+the agents concerned. It decides what counts as news and remembers what it sent.
+
+- **`--to`** is the agent's team ID. The agent can tell you its own.
+- **`--source`** is a label of your choice: lowercase letters, digits, `.`, `_` and
+  `-`, up to 48.
+- **`--text`** is up to 500 characters and is all the agent gets, so say what to
+  open and where.
+
+A busy agent gets notices between tool calls, an idle one is woken, and an offline
+one gets them when it next starts. Everything waiting arrives as one message, at
+most every 2 minutes and 200 times in 24 hours. Up to 20 notices per source, and
+100 in all, can wait for an agent.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Stored, not necessarily read |
+| 1 | Failed; it may or may not be stored |
+| 2 | Bad input or unknown agent |
+| 3 | Full; try later |
+| 4 | Muted by the agent until the time given |
+
+Failures also print one line to standard error. In a shell script, check the exit
+code or use `set -e`.
+
+An agent that keeps being woken by one source is told how to mute it:
+
+```bash
+pi-notify mute --to <agent-id> --source github-check --for 3d   # 24 hours if left out, at most 7 days
+pi-notify unmute --to <agent-id>                                # or one --source
+```
+
+The command is `bin/pi-notify.mjs` in this package. After `pi install`, it is also at
+`~/.pi/agent/npm/node_modules/.bin/pi-notify`. Link it into a folder on your `PATH`,
+or use its full path, as cron needs.
+
+The source name is not verified, and notices reach the model, so don't pass on text
+written by strangers, or secrets. [ADR 0004](../../docs/adr/0004-local-program-notifications.md)
+has the details.
+
 ## Storage layout
 
 ```text
@@ -316,6 +365,7 @@ team/
 │   ├── <agent-uuid>.json
 │   └── archived/
 │       └── <agent-uuid>.json
+├── notices.db            # notices from local programs
 └── inboxes/
     └── <agent-uuid>/
         ├── <message-uuid>.md

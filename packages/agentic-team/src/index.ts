@@ -15,6 +15,7 @@ import { dropFileListsForTeamAgents } from "./drop-file-lists/index.ts";
 import { hierarchyFields } from "./hierarchy.ts";
 import { IDENTITY_CHANGED_EVENT, RESOLVE_IDENTITY_EVENT, resolveIdentities, type ResolveIdentityRequest } from "./identity-events.ts";
 import { InboxDelivery, resolveTeamSender } from "./inbox-delivery.ts";
+import { createNoticeDelivery } from "./local-notices/delivery.ts";
 import { isTeamMessageId, parseInlineMessageId, teamSenderLabel } from "./message-format.ts";
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, MAX_SEARCH_PATTERN, searchAgents } from "./search.ts";
 import { beginSessionTransition } from "./session-transition.ts";
@@ -113,6 +114,7 @@ const HIERARCHY_NOTE = "`leads` and `reports_to` show the hierarchy the user set
 export default function teamExtension(pi: ExtensionAPI) {
 	const notify = createNativeNotifier(pi);
 	const store = new TeamStore(process.env.PI_TEAM_DIR?.trim() || join(homedir(), ".pi", "agentic-team"));
+	const localNotices = createNoticeDelivery(pi, store.root, notify);
 	const nameOwner = {};
 	let selfAgentId: string | undefined;
 	let selfInstanceId: string | undefined;
@@ -188,6 +190,11 @@ export default function teamExtension(pi: ExtensionAPI) {
 			},
 		);
 		await inboxDelivery.start(agentId, previouslyDelivered);
+		const instanceId = selfInstanceId;
+		localNotices.start(ctx, agentId, async () => {
+			const registration = await store.getAgent(agentId);
+			return registration.status === "active" && registration.instance_id === instanceId;
+		});
 	}
 
 	function registrationInput(ctx: ExtensionContext, duties: string, name?: string, teams?: string[]): RegistrationInput {
@@ -283,6 +290,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	}
 
 	async function restoreCurrent(ctx: ExtensionContext, isReload: boolean): Promise<void> {
+		localNotices.stop();
 		await inboxDelivery?.stop();
 		inboxDelivery = undefined;
 		selfAgentId = undefined;
@@ -349,6 +357,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	pi.on("session_shutdown", async (event, ctx) => {
 		// Shutdown does not demote a live session to a solo one; it stops answering for that session.
 		identitySession = undefined;
+		localNotices.stop();
 		if (event?.reason === "reload" && selfAgentId && selfInstanceId) {
 			await inboxDelivery?.stop({ preserveDelivered: true });
 			storeTeamReloadBridge({
@@ -616,6 +625,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 		async execute(_toolCallId, params) {
 			await store.deleteAgent(params.agent_id, params.confirm ?? false);
 			if (selfAgentId === params.agent_id) {
+				localNotices.stop();
 				await inboxDelivery?.stop();
 				inboxDelivery = undefined;
 				selfAgentId = undefined;
