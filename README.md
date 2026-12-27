@@ -16,23 +16,29 @@ You can start with one agent and grow your team as needed.
 
 ## What you can ask your agents to do
 
-**Delegate work**
+### Set up a team and give it a long-term goal
 
-> Ask the frontend and backend agents to investigate this issue independently. Compare their findings and recommend a fix.
+> MLE 2 and MLE 3 now report to you. Your goal is to improve our VLM's performance by fine-tuning it on our data.
+>
+> Explore different approaches, distribute experiments among your team, and autonomously find ways to improve the results. Keep track of what you've tried and what you've learned.
+>
+> Send me a highlight whenever you achieve a meaningful improvement. Send me a review request if you're blocked or need a decision from me.
 
-**Monitor something**
+### Give an agent a standing responsibility
 
-> Watch this GitHub issue and let me know when the maintainer replies.
+> You own frontend development and design. Please create a coherent visual style for the entire team to follow.
+>
+> Add this responsibility to your role and rename yourself "UX Owner".
+>
+> Show me the mockups here. Once I approve, document the guidelines and broadcast them to the team so everyone knows what to follow and whom to reach out to.
 
-**Work in the background**
+### Set up continuous monitoring and respond to events
 
-> Run the full test suite. While that's running, let's discuss the deployment plan.
-
-**Coordinate a release**
-
-> Assign the Linux and macOS checks to separate teammates. Review the release once both checks pass.
-
-Your own scripts and services can also notify agents directly with [`pi-notify`](packages/agentic-team/README.md#notices-from-local-programs).
+> You will lead DevOps. Set up a monitor for our GitHub repositories. Let me know what access you need. Respond to comments addressed to "DevOps Agent" and coordinate with the relevant team members when needed.
+>
+> Also set up a watch for GPU memory. Whenever available VRAM falls below 6 GB, investigate the cause and take corrective action where appropriate. Ask me before interrupting anyone's work.
+>
+> Keep me informed of significant incidents and send me a review request if you need a decision.
 
 ## Get started
 
