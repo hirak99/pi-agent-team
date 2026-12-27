@@ -47,6 +47,8 @@ Jobs and watches survive Pi's `/reload`. Shutting Pi down stops running jobs.
 
 I wanted these tools to be easy for agents to use. In practice, “follow up on this review” is often enough for an agent to set a watch on its own.
 
+They should also be simple to build on. A watch runs any command, so it can check anything a script can. I prefer a small, flexible piece like that to one with a rule for every case.
+
 ## Dependencies and hosting
 
 **Pi.** I chose Pi because it's well maintained, supports multiple model providers and has an active ecosystem of extensions.

@@ -41,6 +41,8 @@ Follow the [first-agent recipe](recipes/getting-started/README.md) to add more a
 
 ## What's included
 
+The pieces are meant to be simple, flexible and easy to build on. A watch, for example, runs any command you give it, so what it checks is up to you.
+
 | Extension | Use it to | Install |
 | --- | --- | --- |
 | [Agentic Team](packages/agentic-team/README.md) | Register agents, discover teammates, and send direct messages, threaded replies, or broadcasts. | Core |
