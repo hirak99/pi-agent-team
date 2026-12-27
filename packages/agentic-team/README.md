@@ -101,8 +101,9 @@ Without a tmux pane, liveness relies on the registered process ID.
 
 ## The agent's name and ID in the environment
 
-Commands, background jobs and watches started by a registered agent inherit
-these environment variables:
+A command-line tool can read `PI_TEAM_AGENT_ID` to identify the agent calling
+it, without hard-coding a UUID or asking the agent to pass one. Commands,
+background jobs and watches started by a registered agent inherit both variables:
 
 | Variable | Value |
 | --- | --- |
@@ -112,7 +113,8 @@ these environment variables:
 Both are restored on `/reload` and when the session resumes. They are unset in
 an unregistered session and cleared when an agent deletes its own registration.
 Treat an empty value as unknown. Already-running commands keep the values they
-inherited when they started.
+inherited when they started. Use the ID for attribution, not authentication:
+a caller can set its own environment variables.
 
 These variables belong to the Pi process, not to a tool call. In-process
 subagents share the parent's identity in the environment. Starting or stopping
@@ -327,9 +329,7 @@ One checker can watch something for the whole team, without a model, and tell on
 the agents concerned. It decides what counts as news and remembers what it sent.
 If only one agent needs it, a [watch](../pi-watch/README.md) is simpler.
 
-- **`--to`** is the agent's team ID. The agent can tell you its own. A script
-  started by a registered agent can use the [inherited ID](#the-agents-name-and-id-in-the-environment)
-  to notify that agent with `pi-notify --to "$PI_TEAM_AGENT_ID"`.
+- **`--to`** is the agent's team ID. The agent can tell you its own.
 - **`--source`** is a label of your choice: lowercase letters, digits, `.`, `_` and
   `-`, up to 48.
 - **`--text`** is up to 500 characters and is all the agent gets, so say what to
