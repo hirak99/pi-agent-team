@@ -167,8 +167,15 @@
         <span id="send-status" role="status"></span>
         <button type="button" id="edit-send" hidden>Unlock draft</button>
       </div>
+      <div id="attachments" aria-live="polite" hidden></div>
       <div class="row">
-        <textarea id="input" rows="2" placeholder="Message the agent…"></textarea>
+        <div class="draft-box">
+          <textarea id="input" rows="2" placeholder="Message the agent…"></textarea>
+          <input id="image-picker" type="file" accept="image/*" multiple hidden>
+          <button id="attach" type="button" title="Attach images" aria-label="Attach images" hidden>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 10 11 20a6 6 0 0 1-8.5-8.5l9.1-9.1a4 4 0 0 1 5.7 5.6l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.4-8.4"/></svg>
+          </button>
+        </div>
         <button class="stop" id="stop" title="Interrupt (/stop)" aria-label="Stop"><span class="ico">■</span><span class="lbl"> Stop</span></button>
         <button class="send" id="sendbtn" title="Send" aria-label="Send"><span class="lbl">Send</span><span class="ico">➤</span></button>
       </div>

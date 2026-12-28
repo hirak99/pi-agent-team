@@ -1,5 +1,6 @@
 import { WebSocket } from "ws";
 
+import { ImageTransfer, type PromptImage } from "../prompt-images.ts";
 import { PROTOCOL_VERSION } from "../protocol.ts";
 import type { AgentStatus, BridgeToHub, HubToBridge, ModelRequest, PromptFromWeb, ReloadAgent, ToolOutput } from "../protocol.ts";
 import type { TmuxHint } from "../tmux.ts";
@@ -21,7 +22,7 @@ export interface BridgeClientOptions {
 	ephemeral?: true;
 	scratch?: true;
 	tmux?: TmuxHint;
-	onPrompt: (prompt: PromptFromWeb) => void;
+	onPrompt: (prompt: PromptFromWeb, images?: PromptImage[]) => void;
 	onToolOutput?: (callId: string, name: string, taskInputs: boolean) => ToolOutput | undefined;
 	onAskAnswer?: (answer: Extract<HubToBridge, { type: "askAnswer" }>) => void;
 	onModelRequest?: (request: ModelRequest) => void;
@@ -158,6 +159,7 @@ export class BridgeClient {
 				} satisfies BridgeToHub),
 			);
 		});
+		const upload = new ImageTransfer();
 		ws.on("message", (data) => {
 			let message: HubToBridge;
 			try {
@@ -182,8 +184,16 @@ export class BridgeClient {
 					// A disposed session or unsupported result is unavailable, not a bridge failure.
 				}
 				ws.send(JSON.stringify({ type: "toolOutputResult", requestId: message.requestId, ...(output ? { output } : {}) } satisfies BridgeToHub));
+			} else if (message.type === "imagePart") {
+				if (message.agentKey === this.options.sessionId) upload.append(message);
 			} else if (message.type === "prompt") {
-				this.options.onPrompt(message);
+				if (this.ws !== ws || !this.ready) return;
+				const images = message.imageCount === undefined ? undefined : upload.take(this.options.sessionId, message.messageId, message.imageCount);
+				if (message.imageCount !== undefined && !images) {
+					this.send({ type: "message", role: "note", text: "⚠️ Image transfer failed. The agent did not receive this message. Please resend it." });
+					return;
+				}
+				this.options.onPrompt(message, images);
 			} else if (message.type === "askAnswer") {
 				this.options.onAskAnswer?.(message);
 			} else if (message.type === "modelCatalog" || message.type === "modelApply") {
@@ -205,6 +215,7 @@ export class BridgeClient {
 		});
 		ws.on("error", () => undefined);
 		ws.on("close", (code) => {
+			upload.clear();
 			if (this.ws !== ws) return;
 			this.ws = undefined;
 			this.setReady(false);

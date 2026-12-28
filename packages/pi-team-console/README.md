@@ -10,8 +10,8 @@ they need a decision.
 
 ## What you can do
 
-- **Chat with your agents.** Continue conversations, inspect tool calls and send
-  instructions while an agent is working.
+- **Chat with your agents.** Attach photos or paste screenshots, inspect tool
+  calls and send instructions while an agent is working.
 - **See who needs you.** Get notified when an agent has a question or needs a
   review. Keep important results and pending decisions on a board.
 - **Manage your sessions.** Start and stop agents, switch models and thinking

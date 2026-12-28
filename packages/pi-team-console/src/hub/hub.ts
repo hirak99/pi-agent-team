@@ -16,6 +16,7 @@ import { ASK_REASON_MAX, cleanAsks, type AskView } from "../asks.ts";
 import { LoginThrottle, SessionStore, SESSION_TTL_MS, verifyAgainstDummy, verifyPassword } from "../auth.ts";
 import { ConfigError, DEFAULT_SESSION_CONTROLS, sessionProfiles, type ConsoleConfig, type ConsolePaths } from "../config.ts";
 import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
+import { ImageTransfer, imageParts, type PromptImage } from "../prompt-images.ts";
 import { isThinkingLevel, MAX_MODEL_FAVORITES, MAX_MODEL_OPTIONS, parseModelPreset, type ModelOption } from "../model-picker.ts";
 import { allowsModelSwitch, webModelArgs } from "../model-switch.ts";
 import { isLayoutAgentId, LayoutDraftError, layoutReportsTo, loadTeamLayout, openTeamLayoutDraft, parseTeamLayout, projectTeamLayout, saveTeamLayoutDraft, type TeamLayout } from "../team-layout.ts";
@@ -75,6 +76,7 @@ import { RELOAD_MAX_AGENTS, RELOAD_PREVIEW_MS, ReloadQueue, type ReloadTarget } 
 const COOKIE_NAME = "pi_web_session";
 const MAX_JSON_BODY = 4096;
 const MAX_TEXT_CHARS = 20_000;
+const WEB_SEND_ID = /^(\d{13})-[a-f0-9]{32}$/;
 const MAX_BRIDGE_PAYLOAD = 16 * 1024 * 1024;
 const HEARTBEAT_MS = 20_000;
 const INITIAL_HISTORY_PAGE = 50;
@@ -173,7 +175,10 @@ interface LiveAgent {
 	asks: AskView[];
 }
 
+type BrowserSend = Extract<BrowserToHub, { type: "send" | "sendImages" | "sendStatus" }>;
+
 interface BrowserConn {
+	upload?: ImageTransfer;
 	ws: WebSocket;
 	user: UserInfo;
 	sessionToken: string;
@@ -342,6 +347,7 @@ export class Hub {
 	private pendingHellos = new Map<WebSocket, string>();
 	private browserWork = new Set<Promise<void>>();
 	private readonly webSends = new Map<string, Promise<void>>();
+	private imageSends = 0;
 	private closingBridges = new Map<string, Promise<void>>();
 	private stopped = false;
 	private stats: StatsRunner;
@@ -745,6 +751,7 @@ export class Hub {
 
 	private closeViewsWithoutAccess(): void {
 		for (const browser of this.browsers) {
+			if (browser.upload?.agentKey && !this.canChat(browser.user.id, browser.upload.agentKey)) browser.upload.clear();
 			if (browser.openKey && !this.canSee(browser.user.id, browser.openKey)) {
 				browser.search?.abort();
 				delete browser.openKey;
@@ -1404,6 +1411,7 @@ export class Hub {
 			...(live?.asks.length && this.canChat(user, key) ? { asks: live.asks.length } : {}),
 			...(status?.activity ? { activity: status.activity } : {}),
 			...(status?.model ? { model: status.model } : {}),
+			...(typeof status?.imageInput === "boolean" ? { imageInput: status.imageInput } : {}),
 			...(status?.thinking ? { thinking: status.thinking } : {}),
 			...(status?.modelPicker === true ? { modelPicker: true } : {}),
 			...(typeof status?.contextPercent === "number" ? { contextPercent: status.contextPercent } : {}),
@@ -2522,6 +2530,7 @@ export class Hub {
 			void work.then(() => this.browserWork.delete(work));
 		});
 		ws.on("close", () => {
+			browser.upload?.clear();
 			browser.search?.abort();
 			this.terminal.forget(browser);
 			this.closeModelRequests(ws);
@@ -2536,10 +2545,10 @@ export class Hub {
 		for (const browser of this.browsers) this.send(browser.ws, message);
 	}
 
-	private async queueBrowserSend(browser: BrowserConn, message: Extract<BrowserToHub, { type: "send" | "sendStatus" }>): Promise<void> {
+	private async queueBrowserSend(browser: BrowserConn, message: BrowserSend): Promise<void> {
 		const { agentKey: key, requestId } = message;
 		if (!isValidAgentKey(key)) return;
-		const token = typeof requestId === "string" ? /^(\d{13})-[a-f0-9]{32}$/.exec(requestId) : null;
+		const token = typeof requestId === "string" ? WEB_SEND_ID.exec(requestId) : null;
 		if (!token) {
 			if (requestId === undefined && message.type === "send") await this.handleBrowserSend(browser, message, 0);
 			return;
@@ -2555,16 +2564,29 @@ export class Hub {
 			if (this.canChat(browser.user.id, key)) await queued;
 			return this.handleBrowserSend(browser, message, issued, id);
 		}
-		const work = Promise.resolve(queued).then(() => this.handleBrowserSend(browser, message, issued, id));
+		// Consume the preceding parts synchronously, before another send can
+		// replace them. Never queue unbounded photo data behind a slow write.
+		let images: PromptImage[] | undefined;
+		if (message.type === "sendImages" && requestId && this.canChat(browser.user.id, key)) {
+			if (this.imageSends >= 8) {
+				browser.upload?.clear();
+				this.send(browser.ws, { type: "sendResult", agentKey: key, requestId, status: "unknown", error: "Too many image uploads. Check delivery before retrying." });
+				return;
+			}
+			images = browser.upload?.take(key, requestId, message.imageCount ?? 0);
+			if (images) this.imageSends++;
+		}
+		const work = Promise.resolve(queued).then(() => this.handleBrowserSend(browser, message, issued, id, images));
 		this.webSends.set(id, work);
 		try {
 			await work;
 		} finally {
+			if (images) this.imageSends--;
 			if (this.webSends.get(id) === work) this.webSends.delete(id);
 		}
 	}
 
-	private async handleBrowserSend(browser: BrowserConn, message: Extract<BrowserToHub, { type: "send" | "sendStatus" }>, issued: number, id?: string): Promise<void> {
+	private async handleBrowserSend(browser: BrowserConn, message: BrowserSend, issued: number, id?: string, images?: PromptImage[]): Promise<void> {
 		const { agentKey: key, requestId } = message;
 		const user = browser.user;
 		const withinWindow = () => !id || (issued <= Date.now() + WEB_SEND_CLOCK_SKEW_MS && Date.now() - issued < WEB_SEND_TTL_MS);
@@ -2583,17 +2605,24 @@ export class Hub {
 			if (status === "expired" || !withinWindow()) return respond("unknown", "The retry window expired. Check the chat before sending a new message.");
 			if (message.type === "sendStatus") return respond("missing");
 			const text = typeof message.text === "string" ? message.text.trim() : "";
-			if (!text) return respond("rejected", "Message is empty.");
+			if (!text && message.type !== "sendImages") return respond("rejected", "Message is empty.");
 			if (text.length > MAX_TEXT_CHARS) return respond("rejected", `Message too long (max ${MAX_TEXT_CHARS} characters)`);
 			const live = this.activeAgent(key);
 			if (!live) return respond("missing", "This agent is not connected to the web UI.");
 			if (this.reloadQueue.isReloading(key)) return respond("missing", "This agent is reloading. Retry once it reconnects.");
+			if (message.type === "sendImages") {
+				if (live.status.imageInput !== true) return respond("rejected", live.status.imageInput === false
+					? "Choose a model that accepts images." : "Reload the agent before sending images.");
+				if (!images) return respond("rejected", "Invalid or incomplete images. Remove and attach them again.");
+				if (/^\/[A-Za-z][\w-]*(?:\s|$)/.test(text)) return respond("rejected", "Send slash commands without images.");
+			}
 			const modelArgs = webModelArgs(text);
 			const commandPolicy = () => modelArgs ? this.modelSwitch(user.id) : undefined;
 			if (commandPolicy() !== undefined && live.status.modelSwitchPolicy !== true) {
 				return respond("rejected", "Use the model picker. This agent’s bridge does not support restricted /model commands.");
 			}
-			const allowed = () => readable() && this.activeAgent(key) === live && live.ws.readyState === WebSocket.OPEN && !this.sessionClosing(key);
+			const allowed = () => readable() && this.activeAgent(key) === live && live.ws.readyState === WebSocket.OPEN && !this.sessionClosing(key) &&
+				(!images || live.status.imageInput === true);
 			if (!allowed()) return respond("missing", "This session is closing.");
 			// Don't accept a session close in the middle of persisting and forwarding this prompt.
 			this.sendingPrompts.set(key, (this.sendingPrompts.get(key) ?? 0) + 1);
@@ -2610,7 +2639,7 @@ export class Hub {
 				const author: MessageAuthor = { id: user.id, name: user.displayName, origin: "web" };
 				const input = { role: "user" as const, text, author, ...(replyTo ? { replyTo } : {}) };
 				const stored = id
-					? await this.store.appendWebMessageOnce(key, id, input, () => allowed() && withinWindow(), issued)
+					? await this.store.appendWebMessageOnce(key, id, input, () => allowed() && withinWindow(), issued, images)
 					: await this.store.appendMessage(key, input);
 				if (stored === "saved") {
 					if (readable()) respond("saved");
@@ -2626,7 +2655,8 @@ export class Hub {
 					if (readable()) respond("saved", undefined, true);
 					return;
 				}
-				this.send(live.ws, { type: "prompt", messageId: stored.id, author, text, ...(replyTo ? { replyTo: { title: replyTo.title } } : {}), ...(modelSwitch !== undefined ? { modelSwitch } : {}) });
+				if (images) for (const part of imageParts(key, stored.id, images)) this.send(live.ws, part);
+				this.send(live.ws, { type: "prompt", messageId: stored.id, author, text, ...(images ? { imageCount: images.length } : {}), ...(replyTo ? { replyTo: { title: replyTo.title } } : {}), ...(modelSwitch !== undefined ? { modelSwitch } : {}) });
 				// Only the first submission answers a review, and only after saving and forwarding it.
 				if (replyTo && !message.keepMark && this.store.answerFlags(key, replyTo.messageId, user.id).length > 0) this.broadcastMarks(key);
 				respond("saved");
@@ -2764,6 +2794,13 @@ export class Hub {
 			case "answerAsk":
 				this.answerAsk(browser, message, keyOf(message.agentKey));
 				return;
+			case "imagePart":
+				if (isValidAgentKey(message.agentKey) && typeof message.requestId === "string" && WEB_SEND_ID.test(message.requestId) &&
+					this.canChat(user.id, message.agentKey) && this.activeAgent(message.agentKey)?.status.imageInput === true) {
+					(browser.upload ??= new ImageTransfer()).append(message);
+				} else browser.upload?.clear();
+				return;
+			case "sendImages":
 			case "send":
 			case "sendStatus":
 				await this.queueBrowserSend(browser, message);
@@ -2779,7 +2816,7 @@ export class Hub {
 					const target = await this.store.getMessage(key, message.messageId);
 					if (!this.browserAuthenticated(browser) || !this.canSee(user.id, key) || (message.kind === "highlight" && !this.canChat(user.id, key))) return;
 					if (!target) return fail("Message not found");
-					const flat = previewOf(target.text);
+					const flat = previewOf(target.text) || (target.attachments?.length ? "Image" : "");
 					this.store.addMark({
 						agentKey: key,
 						messageId: target.id,

@@ -5,6 +5,7 @@ import { openAsks } from "./asks.js";
 import { goLatest, setStick } from "./feed.js";
 import { matchCommands } from "./command-menu.js";
 import { confirmQuit } from "./quit.js";
+import { clearImages, imageDraft, imageError, initImages, renderImages, sendImages, retainImages } from "./attachments.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -29,6 +30,7 @@ export function composerUser(userId) {
 	for (const entry of pending.values()) clearTimeout(entry.timer);
 	pending.clear();
 	drafts.clear();
+	clearImages();
 	notices.clear();
 	$("input").value = "";
 	store.quote = null;
@@ -50,7 +52,13 @@ export function composerConnection(sendClock) {
 
 function transmit(entry, checking) {
 	const { agentKey, requestId } = entry.message;
-	if (!clock || !send(checking ? { type: "sendStatus", agentKey, requestId } : entry.message)) {
+	if (!checking && entry.images) {
+		const error = imageError(selectedAgent());
+		if (error) return toast(error);
+	}
+	const sent = clock && (checking ? send({ type: "sendStatus", agentKey, requestId }) :
+		entry.images ? sendImages(entry.message, entry.images) : send(entry.message));
+	if (!sent) {
 		entry.phase = "unknown";
 		entry.error = "Not connected. Your draft is still here.";
 	} else {
@@ -68,6 +76,15 @@ function transmit(entry, checking) {
 }
 
 export function checkComposerSends() {
+	const allowed = new Set(store.agents.filter((a) => a.access === "chat").map((a) => a.key));
+	retainImages(allowed);
+	for (const [key, entry] of pending) {
+		if (entry.images && !allowed.has(key)) {
+			clearTimeout(entry.timer);
+			pending.delete(key);
+			notices.set(key, "Chat access changed. Check delivery before resending.");
+		}
+	}
 	if (!clock) return;
 	for (const entry of pending.values()) {
 		if (entry.reconcile && store.agents.some((agent) => agent.key === entry.message.agentKey && agent.access === "chat")) transmit(entry, true);
@@ -82,6 +99,7 @@ export function receiveSendResult(result) {
 		pending.delete(result.agentKey);
 		if (result.status === "saved") {
 			drafts.delete(result.agentKey);
+			clearImages(result.agentKey);
 			if (store.selected === result.agentKey) {
 				$("input").value = "";
 				store.quote = null;
@@ -172,7 +190,8 @@ export function renderComposer() {
 	button.classList.toggle("recovering", !!entry);
 	button.title = label;
 	button.setAttribute("aria-label", label);
-	button.disabled = !clock || !agent || readOnly || inFlight || (!agent.connected && (!entry || label === "Retry"));
+	renderImages(agent, !!entry);
+	button.disabled = !clock || !agent || readOnly || inFlight || !!imageDraft(agent?.key)?.loading || (!agent.connected && (!entry || label === "Retry"));
 	$("stop").disabled = off || !clock;
 	// Stop only does something while the agent is working: phones hide it otherwise (see
 	// styles.css) and desktop greys it out. Typing /stop works either way.
@@ -191,7 +210,10 @@ function submit() {
 	const existing = pending.get(agent.key);
 	if (existing) return transmit(existing, existing.phase !== "retry" || serverNow() - existing.issued >= RETRY_WINDOW_MS);
 	const text = input.value.trim();
-	if (!text) return;
+	const images = imageDraft(agent.key)?.images;
+	if (!text && !images?.length) return;
+	if (images && /^\/[A-Za-z][\w-]*(?:\s|$)/.test(text)) return toast("Send slash commands without images.");
+	if (images && imageError(agent)) return toast(imageError(agent));
 	// Never sent as a message: it is confirmed here and has its own request.
 	if (text === "/quit") {
 		if (!agent.canQuit) return toast("This session can't be quit from here. If it was started before the last update, send /reload first.");
@@ -209,7 +231,7 @@ function submit() {
 		message.replyToMessageId = quote.messageId;
 		if (quote.flagged && !store.clearFlagOnReply) message.keepMark = true;
 	}
-	const entry = { message, quote, issued };
+	const entry = { message, quote, issued, images };
 	pending.set(agent.key, entry);
 	notices.delete(agent.key);
 	if (store.hasNewer) goLatest();
@@ -222,6 +244,7 @@ function submit() {
 const touchKeyboard = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 export function initComposer() {
+	initImages(renderComposer);
 	const input = $("input");
 	if (touchKeyboard()) {
 		const hint = document.querySelector(".hint");
@@ -293,7 +316,7 @@ export function initComposer() {
 	// Keep unsent text and quote metadata while switching or reconnecting in this tab.
 	on("beforeSelect", (key) => {
 		if (!key) return;
-		if (input.value) drafts.set(key, { text: input.value, quote: store.quote, clearFlag: store.clearFlagOnReply });
+		if (input.value || imageDraft(key)) drafts.set(key, { text: input.value, quote: store.quote, clearFlag: store.clearFlagOnReply });
 		else drafts.delete(key);
 	});
 	on("select", (key) => {

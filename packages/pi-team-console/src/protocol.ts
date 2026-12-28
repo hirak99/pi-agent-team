@@ -106,6 +106,8 @@ export interface ChatMessage {
 	/** Markdown. Tool label for `tool`, caption for `image`. */
 	text: string;
 	image?: ImageRef;
+	/** Images sent together with this user message. Never inline their bytes in history. */
+	attachments?: ImageRef[];
 	/** Set on a user message that replies to a flagged or highlighted message. */
 	replyTo?: { messageId: string; title: string };
 	/** Present on `tool` messages from a bridge that reports tool calls. */
@@ -287,6 +289,8 @@ export const STAT_LIMITS = { sources: 12, pinned: 3, meters: 4, sourceLabel: 16,
 
 /** Live status reported by the bridge (all optional; merged by the hub). */
 export interface AgentStatus {
+	/** Absent on bridges predating web image input; false for a text-only model. */
+	imageInput?: boolean;
 	/** The bridge supports the structured model picker. */
 	modelPicker?: boolean;
 	/** The bridge enforces hub-supplied restrictions on chat /model commands. */
@@ -333,6 +337,7 @@ export interface AgentStatus {
 }
 
 export interface AgentSummary {
+	imageInput?: boolean;
 	/** Pi session id: stable across /reload and resume. */
 	key: string;
 	/** Original registered name (always shown). */
@@ -477,8 +482,19 @@ export type BridgeToHub =
 			dataBase64: string;
 	  };
 
+/** One ordered, socket-local transfer immediately preceding its send or prompt. */
+export interface ImagePart {
+	type: "imagePart";
+	agentKey: string;
+	requestId: string;
+	index: number;
+	offset: number;
+	data: string;
+}
+
 export interface PromptFromWeb {
 	type: "prompt";
+	imageCount?: number;
 	/** Hub message id of the user message, for correlation. */
 	messageId: string;
 	author: MessageAuthor;
@@ -489,6 +505,7 @@ export interface PromptFromWeb {
 }
 
 export type HubToBridge =
+	| ImagePart
 	| { type: "toolOutput"; requestId: string; callId: string; name: string; taskInputs?: true }
 	| ModelRequest
 	| ReloadAgent
@@ -660,6 +677,7 @@ export type HubToBrowser =
 	| { type: "error"; message: string };
 
 export type BrowserToHub =
+	| ImagePart
 	| ChatSearch
 	| { type: "toolOutput"; agentKey: string; messageId: string; requestId: string }
 	| TerminalRequest
@@ -680,7 +698,8 @@ export type BrowserToHub =
 	| { type: "around"; agentKey: string; messageId: string }
 	| { type: "sendStatus"; agentKey: string; requestId: string }
 	| {
-			type: "send";
+			type: "send" | "sendImages";
+			imageCount?: number;
 			agentKey: string;
 			text: string;
 			/** New clients use a timestamp plus a random ID, unchanged on retry. */

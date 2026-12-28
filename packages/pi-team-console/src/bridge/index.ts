@@ -13,6 +13,7 @@ import { beginSessionTransition, sessionTransitionInProgress } from "pi-agentic-
 
 import { consoleDir, consolePaths } from "../config.ts";
 import { teamRegistrySource } from "../hub/registry.ts";
+import type { PromptImage } from "../prompt-images.ts";
 import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
 import { STATUS_ITEMS_MAX } from "../protocol.ts";
 import { lookupToolOutput } from "../tool-output.ts";
@@ -119,7 +120,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	/** Set for a manual compaction, during which Pi rejects every prompt. In an automatic one, a prompt can be queued into the run. */
 	let manualCompaction = false;
 	/** Web prompts that Pi would reject right now, in the order they were sent. */
-	const held: string[] = [];
+	const held: { text: string; images: PromptImage[] | undefined }[] = [];
 	let heldTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Set when a prompt is sent to an idle agent, until its turn starts or this time passes. Older Pi versions reject another prompt meanwhile. */
 	let startingUntil = 0;
@@ -165,7 +166,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	let releaseShutdown: (() => void) | undefined;
 	let epoch = 0;
 	/** Texts we injected from the web, so message_end does not echo them back as terminal input. */
-	const injected: string[] = [];
+	const injected: { text: string; imageCount: number }[] = [];
 	let responseUnsubscribers: Array<() => void> = [];
 	const pendingStatus = new Map<string, (tasks: Array<Record<string, unknown>> | undefined) => void>();
 	let toolRegistered = false;
@@ -207,6 +208,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		return {
 			modelPicker: true,
 			modelSwitchPolicy: true,
+			imageInput: ctx?.model?.input?.includes("image") === true,
 			sessionClose: !!ctx && canRequestShutdown(ctx),
 			sessionQuit: !!ctx && canRequestShutdown(ctx),
 			...(reloadSupported ? { reloadReady: reloadBlocker === null, reloadBlocker } : {}),
@@ -734,7 +736,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			...(tmux ? { tmux } : {}),
 			// Child Pi processes can inherit the environment; only the launch ID qualifies.
 			...(interactive && process.env.PI_TEAM_CONSOLE_SCRATCH_ID === sessionId ? { scratch: true } : {}),
-			onPrompt: (prompt) => handlePrompt(prompt),
+			onPrompt: handlePrompt,
 			onToolOutput: (callId, name, taskInputs) => {
 				const session = ctxRef?.sessionManager;
 				if (!sessionId || closingSession || sessionTransitionInProgress(sessionId) || session?.getSessionId() !== sessionId) return;
@@ -797,13 +799,17 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 
 	// ── prompts from the web ──────────────────────────────────────────────────
 
-	function handlePrompt(prompt: PromptFromWeb): void {
+	function handlePrompt(prompt: PromptFromWeb, images?: PromptImage[]): void {
 		if (!client) return;
+		if (images && held.filter((item) => item.images).length >= 4) {
+			client.send({ type: "message", role: "note", text: "⚠️ Too many photos waiting for Pi. This message wasn't delivered. Resend it after compaction." });
+			return;
+		}
 		if (isControlMessage(prompt.text, "/")) {
 			void runControl(prompt);
 			return;
 		}
-		held.push(formatWebPrompt(prompt));
+		held.push({ text: formatWebPrompt(prompt).trimEnd(), images });
 		deliverWhenReady();
 	}
 
@@ -825,12 +831,16 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		}
 		if (held.length) {
 			// A queued reload waits for these: agent_settled starts it.
-			const text = held.shift()!;
-			injected.push(text);
+			const { text, images } = held.shift()!;
+			if (images && ctxRef?.model?.input?.includes("image") !== true) {
+				client?.send({ type: "message", role: "note", text: "⚠️ The current model can't accept images. This message wasn't delivered. Switch models and resend it." });
+				return deliverWhenReady();
+			}
+			injected.push({ text, imageCount: images?.length ?? 0 });
 			if (injected.length > 50) injected.shift();
 			if (!busy) startingUntil = Date.now() + TURN_START_MS;
 			// When the agent is idle, "steer" starts a turn.
-			pi.sendUserMessage(text, { deliverAs: "steer" });
+			pi.sendUserMessage(images ? [{ type: "text", text }, ...images] : text, { deliverAs: "steer" });
 			deliverWhenReady();
 		} else if (!working()) {
 			reloadPending = false;
@@ -1282,7 +1292,10 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		}
 		if (message.role === "user") {
 			if (!text) return;
-			const index = injected.indexOf(text);
+			// Pi can append dimension notes if it further resizes an attachment.
+			const count = content.filter((part) => part.type === "image").length;
+			const index = injected.findIndex((item) => item.text === text ||
+				(count > 0 && item.imageCount === count && text.startsWith(`${item.text}\n\n[Image: original `)));
 			if (index >= 0) {
 				injected.splice(index, 1);
 				return;

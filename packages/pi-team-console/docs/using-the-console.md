@@ -278,7 +278,23 @@ The records limit what it can say:
 
 ## Sending a chat message
 
-Send keeps your draft and quote in the open tab until the hub confirms that the
+Use the **paperclip** in the message box to attach up to four images. On a phone,
+choose a photo or take one if your picker offers a camera. You can also paste a
+screenshot into the message box or drop files onto the chat. Tap **×** to remove
+an image before sending. A caption is optional. Send slash commands separately.
+
+The agent needs a model that accepts images. After upgrading the Console, refresh
+the page and send `/reload` once to each existing idle session. If the paperclip
+asks you to switch models, use the model picker.
+
+The browser prepares a still image from each file (PNG, JPEG, WebP, GIF, or
+HEIC/HEIF if your browser can decode it). Files can be up to 24 MiB each. The
+sent copy is a PNG or JPEG up to 2048 pixels on its longest side and 1 MiB.
+Tap an image in chat to open the sent copy. **Anyone who can view this agent's
+chat can see it.** Pi receives the images with your message, not links. Pi can
+resize them further, save them in the session and send them to the model provider.
+
+Send keeps your draft, images and quote in the open tab until the hub confirms that the
 message was saved in chat. If the connection drops, the console checks for the
 saved message on reconnect. It does not send the draft automatically. If the
 hub did not find it, **Retry** reuses the same submission for up to 15 minutes,

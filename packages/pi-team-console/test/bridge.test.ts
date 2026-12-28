@@ -10,6 +10,7 @@ import { parseAccess, type AccessConfig } from "../src/access.ts";
 import piTeamConsole, { STARTUP_COUNT_RETRY_MS } from "../src/bridge/index.ts";
 import { BridgeClient } from "../src/bridge/client.ts";
 import { classifyForeignUserText, customNoteText, formatLimit, formatWebPrompt, toolLabel } from "../src/bridge/format.ts";
+import { imageParts, type PromptImage } from "../src/prompt-images.ts";
 import type { HubOptions } from "../src/hub/hub.ts";
 import type { AgentStatus, HubToBrowser } from "../src/protocol.ts";
 import { KEY, KEY2, PNG, agentOf, agentsMsg, fixture, login, openBrowser } from "./helpers.ts";
@@ -493,6 +494,25 @@ test("results are read only when a chip opens, from the current session, never f
 		assert.ok(stale.type === "toolOutputResult" && !stale.output);
 		assert.equal(reads, 1);
 	}, undefined, { toolOutputs: true });
+});
+
+test("uploaded images reach Pi together in order without a second echo after a Pi resize", async () => {
+	await withExtension(async ({ browser, fake, ctx }) => {
+		Object.assign(ctx.model, { input: ["text", "image"] });
+		await fake.fire("model_select", {}, ctx);
+		await browser.waitFor((m) => agentsMsg(m) && agentOf(m)?.imageInput === true);
+		const requestId = `${Date.now()}-${"b".repeat(32)}`;
+		const image: PromptImage = { type: "image", mimeType: "image/png", data: PNG.toString("base64") };
+		for (const part of imageParts(KEY, requestId, [image, image])) browser.send(part);
+		browser.send({ type: "sendImages", agentKey: KEY, text: "", requestId, imageCount: 2 });
+		await fake.waitSent(1);
+		const text = "[Arnab (id: arnab)]:";
+		assert.deepEqual(fake.sent[0], { text: [{ type: "text", text }, image, image], options: { deliverAs: "steer" } });
+		await fake.fire("message_end", { message: { role: "user", content: [{ type: "text", text: `${text}\n\n[Image: original 2048x2048, displayed at 1024x1024.]` }, image, image] } }, ctx);
+		await fake.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "Done." }] } }, ctx);
+		await browser.waitFor(messageWith("Done."));
+		assert.equal(browser.messages.filter((m) => m.type === "message" && m.message.role === "user").length, 1);
+	});
 });
 
 test("web prompts reach the agent attributed, are not echoed back, and the reply is mirrored", async () => {

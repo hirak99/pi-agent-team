@@ -90,8 +90,10 @@ function userHtml(m, marks) {
 	const t = tint(m.author);
 	const origin = m.author && (m.author.origin === "terminal" || m.author.origin === "discord") ? `<span class="origin">${esc(m.author.origin)}</span>` : "";
 	const quote = m.replyTo ? `<div class="quote" data-jump="${esc(m.replyTo.messageId)}"><b>Re:</b> ${esc(m.replyTo.title)}</div>` : "";
+	const images = m.attachments?.length ? `<div class="chat-images">${m.attachments.map((image, i) =>
+		`<img loading="lazy" decoding="async" src="${esc(imagePath(image.id))}" alt="Attached image ${i + 1}">`).join("")}</div>` : "";
 	return `<div class="msg t${t}${store.shownMsg === m.id ? " show" : ""}" data-mid="${esc(m.id)}"><span class="avatar t${t}">${esc(name.trim().charAt(0).toUpperCase() || "?")}</span><div>` +
-		whoHtml(name, m, marks, origin) + `<div class="bubble">${quote}<div class="body md">${md(m.id, m.text, false)}</div></div>${actionsHtml(marks, false)}</div></div>`;
+		whoHtml(name, m, marks, origin) + `<div class="bubble">${quote}${images}<div class="body md">${md(m.id, m.text, false)}</div></div>${actionsHtml(marks, false, !!m.text)}</div></div>`;
 }
 
 function taglineHtml(marks) {
@@ -382,7 +384,7 @@ function doRead() {
 // ─── Quote / jump / lightbox ─────────────────────────────────────────────────
 
 function firstWords(m) {
-	if (m.role === "image") return m.text || "image";
+	if (m.role === "image" || m.attachments?.length) return m.text || "image";
 	const t = stripTagLine(m.text).replace(/[`*_>#\[\]]/g, "").replace(/\s+/g, " ").trim();
 	return t.length > 60 ? `${t.slice(0, 60)}…` : t || "message";
 }
@@ -550,7 +552,7 @@ export function initFeed() {
 			else store.expanded.add(id);
 			return applyFolding();
 		}
-		const img = t.closest("figure img");
+		const img = t.closest("figure img, .chat-images img");
 		if (img) return openLightbox(img.dataset.full || img.src);
 		const quote = t.closest("[data-jump]");
 		if (quote) return jumpTo(quote.dataset.jump);

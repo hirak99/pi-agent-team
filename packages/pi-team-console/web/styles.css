@@ -539,7 +539,18 @@ figcaption { font-size:13px; color:var(--muted); margin-top:4px; }
 .qchip .x { cursor:pointer; padding:0 4px; }
 .qchip label + .x { margin-left:0; } .qchip .ttl + .x { margin-left:auto; }
 .row { display:flex; gap:10px; align-items:flex-end; }
-.composer textarea { flex:1; min-width:0; min-height:44px; resize:vertical; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font:inherit; max-height:40vh; }
+.draft-box { position:relative; flex:1; min-width:0; }
+#attach { position:absolute; bottom:2px; right:4px; width:40px; height:40px; padding:0; color:var(--muted); background:none; border:none; border-radius:8px; }
+#attach:hover { color:var(--text); }
+#attachments { display:flex; gap:8px; overflow-x:auto; align-items:center; color:var(--muted); font-size:13px; }
+#attachments > div { position:relative; flex:none; }
+#attachments img { display:block; width:70px; height:58px; object-fit:contain; border-radius:7px; background:var(--panel2); }
+#attachments button { position:absolute; top:1px; right:1px; width:26px; height:26px; padding:0; border:none; border-radius:50%; background:#1f293ddd; color:white; font-size:19px; }
+.chat-images { display:flex; gap:6px; flex-wrap:wrap; }
+.chat-images img { max-width:100%; width:112px; height:100px; border-radius:7px; background:var(--panel2); object-fit:contain; cursor:zoom-in; }
+.chat-images img:only-child { width:220px; height:160px; }
+.chat-images + .body:not(:empty) { margin-top:6px; }
+.composer textarea { display:block; width:100%; min-width:0; min-height:44px; resize:vertical; padding:10px 44px 10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font:inherit; max-height:40vh; }
 .composer textarea:disabled { opacity:.6; }
 .send-recovery { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; color:var(--muted); font-size:13px; }
 .send-recovery button { color:var(--text); border:1px solid var(--line); border-radius:6px; background:var(--panel2); padding:3px 8px; }

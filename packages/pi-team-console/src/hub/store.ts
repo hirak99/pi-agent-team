@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import { REPLY_TITLE_MAX, excerpt } from "../protocol.ts";
 import { MAX_MODEL_FAVORITES, parseModelPreset, type ModelPreset } from "../model-picker.ts";
+import type { PromptImage } from "../prompt-images.ts";
 import type { ChatMessage, ChatSearch, ImageRef, Mark, MarkKind, ToolInfo } from "../protocol.ts";
 import { searchHistory } from "./chat-search.ts";
 import type { ConsolePaths } from "../config.ts";
@@ -76,6 +77,7 @@ export interface NewMessage {
 	text: string;
 	author?: ChatMessage["author"];
 	image?: ImageRef;
+	attachments?: ImageRef[];
 	replyTo?: ChatMessage["replyTo"];
 	tool?: ChatMessage["tool"];
 	body?: string;
@@ -265,13 +267,29 @@ export class HubStore {
 		return this.serialize(`history:${key}`, async () => this.webSendState(key, await this.history(key), id, issued));
 	}
 
-	async appendWebMessageOnce(key: string, id: string, input: NewMessage, allowed: () => boolean, issued: number): Promise<ChatMessage | "saved" | "expired" | undefined> {
+	async appendWebMessageOnce(key: string, id: string, input: NewMessage, allowed: () => boolean, issued: number, images?: PromptImage[]): Promise<ChatMessage | "saved" | "expired" | undefined> {
 		return this.serialize(`history:${key}`, async () => {
 			const messages = await this.history(key);
 			const status = this.webSendState(key, messages, id, issued);
 			if (status !== "missing") return status;
 			if (!allowed()) return undefined;
-			return this.writeMessage(key, messages, input, id);
+			if (!images?.length) return this.writeMessage(key, messages, input, id);
+			// Allocate private files only for a new, admitted submission. Keep
+			// them and their single chat receipt under the same history lock.
+			const attachments: ImageRef[] = [];
+			try {
+				for (const image of images) {
+					attachments.push(await this.saveImage(Buffer.from(image.data, "base64"), image.mimeType, undefined, key));
+					if (!allowed()) return undefined;
+				}
+				return await this.writeMessage(key, messages, { ...input, attachments }, id);
+			} finally {
+				// On an ambiguous append failure writeMessage invalidates the cache.
+				// Re-read before deleting anything that may have been committed.
+				if (this.webSendState(key, await this.history(key), id, issued) !== "saved") {
+					for (const image of attachments) await this.deleteImage(image.id);
+				}
+			}
 		});
 	}
 
@@ -284,6 +302,7 @@ export class HubStore {
 			text: input.text,
 			...(input.author ? { author: input.author } : {}),
 			...(input.image ? { image: input.image } : {}),
+			...(input.attachments ? { attachments: input.attachments } : {}),
 			...(input.replyTo ? { replyTo: input.replyTo } : {}),
 			...(input.tool ? { tool: input.tool } : {}),
 			...(input.body ? { body: input.body } : {}),
@@ -321,7 +340,7 @@ export class HubStore {
 			this.trimmedSends.set(key, receipts);
 			this.sendCutoffs.set(key, cutoff);
 			// Cleanup must not turn a committed append into a failed send.
-			for (const old of dropped) if (old.image) await this.deleteImage(old.image.id).catch(() => console.error("[pi-team-console] could not delete a trimmed image"));
+			for (const old of dropped) await this.deleteMessageImages(old).catch(() => console.error("[pi-team-console] could not delete a trimmed image"));
 			return message;
 		} catch (error) {
 			// Re-read the log before retrying an I/O error with an ambiguous write outcome.
@@ -757,7 +776,7 @@ export class HubStore {
 		await this.serialize(`history:${key}`, async () => {
 			const messages = await this.history(key);
 			// Keep the history as a retryable record of owned image ids until those are gone.
-			for (const message of messages) if (message.image) await this.deleteImage(message.image.id);
+			for (const message of messages) await this.deleteMessageImages(message);
 			await rm(this.historyFile(key), { force: true });
 			this.histories.delete(key);
 			this.trimmedSends.delete(key);
@@ -777,12 +796,22 @@ export class HubStore {
 
 	// ── images ─────────────────────────────────────────────────────────────────
 
+	private async deleteMessageImages(message: ChatMessage): Promise<void> {
+		if (message.image) await this.deleteImage(message.image.id);
+		for (const image of message.attachments ?? []) await this.deleteImage(image.id);
+	}
+
 	/** `agentKey` is kept beside the image so who may fetch it follows who may see that agent. */
 	async saveImage(bytes: Buffer, mediaType: string, filename?: string, agentKey?: string): Promise<ImageRef> {
 		const id = randomUUID();
 		await mkdir(this.paths.images, { recursive: true, mode: 0o700 });
-		await writeFile(join(this.paths.images, id), bytes, { mode: 0o600 });
-		await writeFile(join(this.paths.images, `${id}.json`), JSON.stringify({ mediaType, filename, ...(agentKey ? { agentKey } : {}) }), { mode: 0o600 });
+		try {
+			await writeFile(join(this.paths.images, id), bytes, { mode: 0o600 });
+			await writeFile(join(this.paths.images, `${id}.json`), JSON.stringify({ mediaType, filename, ...(agentKey ? { agentKey } : {}) }), { mode: 0o600 });
+		} catch (error) {
+			await this.deleteImage(id);
+			throw error;
+		}
 		return { id, mediaType, ...(filename ? { filename } : {}), bytes: bytes.length };
 	}
 
