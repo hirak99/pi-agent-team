@@ -1,6 +1,7 @@
 // Chat feed: message rendering, marks, folding, scrolling, older-history paging, read cursor.
 import { store, send, emit, nameOf, agentLabel, selectedAgent, toast } from "./store.js";
 import { chipClasses, stateText, toggleOpenTool } from "./tool-format.js";
+import { createToolOutput } from "./tool-output.js";
 import { toolChipText } from "./subagent-models.js";
 import { latestLabel, liveAction, needsMoreNewer, showLatest, wantsNewer } from "./history-window.js";
 import { esc, renderInline, renderMarkdown, stripTagLine, parseTags, fmtTime, dur } from "./render.js";
@@ -15,6 +16,7 @@ let lastTop = 0;
 let readTimer;
 const readSent = new Map(); // agentKey -> highest seq reported
 const mdCache = new Map();
+export const toolOutput = createToolOutput(send, () => renderFeed("keep"));
 
 export const setStick = (v) => (stick = v);
 export const resetRead = () => readSent.clear();
@@ -189,6 +191,7 @@ function toolDetailHtml(m) {
 		`<div class="tdetail"><div class="thead"><b>${esc(t.label ?? m.text)}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
 		(t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
+		toolOutput.html(m, esc) +
 		"</div>"
 	);
 }
@@ -211,6 +214,8 @@ export function renderFeed(mode = "keep") {
 	if (mode === "reveal") stick = false;
 	const reading = mode === "replace" || mode === "reveal" ? null : captureReading(feed);
 	rememberMermaidViews(feed);
+	const chip = store.loaded && store.openTool && store.messages.find((m) => m.id === store.openTool && m.role === "tool");
+	toolOutput.sync(selectedAgent(), chip);
 	feed.innerHTML = feedHtml();
 	renderMermaid(feed, () => {
 		applyFolding();

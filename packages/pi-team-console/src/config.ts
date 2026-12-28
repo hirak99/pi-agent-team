@@ -98,8 +98,10 @@ export interface ConsoleConfig {
 	 * the push services: a `mailto:` or `https:` URL. It is sent to them with every push, so use a role address.
 	 */
 	push: { subject: string; /** Pushes arrive without sound or vibration. */ silent: boolean };
-	/** Show the exact command or arguments of a tool call when its chip is clicked. Outputs are never sent. */
+	/** Show the command or arguments on a tool chip. */
 	toolDetails: boolean;
+	/** Allow chat users to request results from a connected session. Never stored here. */
+	toolOutputs: boolean;
 	/** Show the text of team messages and job/watch notifications when their note is clicked. */
 	messageDetails: boolean;
 }
@@ -112,6 +114,7 @@ export const DEFAULT_CONFIG: ConsoleConfig = {
 	serverStats: { sources: [] },
 	push: { subject: "mailto:pi-team-console@example.invalid", silent: true },
 	toolDetails: true,
+	toolOutputs: false,
 	messageDetails: true,
 };
 
@@ -296,7 +299,7 @@ export function parseConfig(raw: unknown): ConsoleConfig {
 	const sessionControls = parseSessionControls(raw.sessionControls, users);
 	const reloadOperators = parseUserAllowlist("reloadOperators", raw.reloadOperators, users);
 	const layoutEditors = parseUserAllowlist("layoutEditors", raw.layoutEditors, users);
-	return { server: { name: name.trim(), host: host.trim(), port, basePath, secure, ...(publicUrl ? { publicUrl } : {}) }, ...(oauth ? { oauth } : {}), users, access, ...(sessionControls ? { sessionControls } : {}), ...(reloadOperators ? { reloadOperators } : {}), ...(layoutEditors ? { layoutEditors } : {}), history: { maxMessagesPerAgent: max }, serverStats: parseServerStats(raw.serverStats), push: parsePush(raw.push), toolDetails: parseToolDetails(raw.toolDetails), messageDetails: parseSwitch("messageDetails", raw.messageDetails, DEFAULT_CONFIG.messageDetails) };
+	return { server: { name: name.trim(), host: host.trim(), port, basePath, secure, ...(publicUrl ? { publicUrl } : {}) }, ...(oauth ? { oauth } : {}), users, access, ...(sessionControls ? { sessionControls } : {}), ...(reloadOperators ? { reloadOperators } : {}), ...(layoutEditors ? { layoutEditors } : {}), history: { maxMessagesPerAgent: max }, serverStats: parseServerStats(raw.serverStats), push: parsePush(raw.push), toolDetails: parseToolDetails(raw.toolDetails), toolOutputs: parseSwitch("toolOutputs", raw.toolOutputs, DEFAULT_CONFIG.toolOutputs), messageDetails: parseSwitch("messageDetails", raw.messageDetails, DEFAULT_CONFIG.messageDetails) };
 }
 
 function parseUserAllowlist(field: string, raw: unknown, users: Record<string, ConsoleUser>): string[] | undefined {

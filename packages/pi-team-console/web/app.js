@@ -3,7 +3,7 @@ import { store, on, send, setSocket, selectAgent, selectedAgent, agentLabel, nee
 import { esc, dur } from "./render.js";
 import { initSidebar, onSidebarRender, renderSidebar, revealSidebarSelection } from "./sidebar.js";
 import { createViewSwitcher } from "./view-switcher.js";
-import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead } from "./feed.js";
+import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead, toolOutput } from "./feed.js";
 import { initBoard, renderBoard, renderTabs, switchView } from "./board.js";
 import { checkComposerSends, composerConnection, composerUser, initComposer, receiveSendResult, renderComposer } from "./composer.js";
 import { askFailed, initAsks, receiveAsks, renderAsks, resetAsks } from "./asks.js";
@@ -265,6 +265,7 @@ function handle(m) {
 			break;
 		case "agents": {
 			const before = agentLabel(selectedAgent());
+			const outputAccess = selectedAgent()?.toolOutputs;
 			store.agents = m.agents;
 			store.teams = m.teams ?? [];
 			store.teamLayout = m.teamLayout;
@@ -285,7 +286,7 @@ function handle(m) {
 			renderAsks();
 			renderComposer();
 			renderTitle();
-			if (before !== agentLabel(selectedAgent())) renderFeed("keep");
+			if (before !== agentLabel(selectedAgent()) || outputAccess !== selectedAgent()?.toolOutputs) renderFeed("keep");
 			renderTabs();
 			applyPendingAgent();
 			break;
@@ -332,6 +333,9 @@ function handle(m) {
 			if (store.messages.some((x) => x.id === m.message.id)) break;
 			noteAuthors([m.message]);
 			onLiveMessage(m.message);
+			break;
+		case "toolOutputResult":
+			toolOutput.receive(m);
 			break;
 		case "toolUpdate": {
 			if (m.agentKey !== store.selected || !store.loaded) break;
@@ -392,6 +396,10 @@ function connect() {
 	socket.onclose = async () => {
 		if (!active || socket !== ws) return;
 		store.openedKey = null;
+		if (store.openTool && selectedAgent()?.toolOutputs) {
+			store.openTool = null;
+			renderFeed("keep");
+		}
 		store.loadingOlder = false;
 		modelSocketReady = false;
 		terminal.sync(null, null);
@@ -488,6 +496,9 @@ function showLogin() {
 	if (ws) ws.close();
 	ws = null;
 	setSocket(null);
+	toolOutput.clear();
+	store.openTool = null;
+	$("feed").replaceChildren();
 	modelSocketReady = false;
 	resetSessionControls();
 	reloadAgents.reset();

@@ -118,6 +118,7 @@ export function selectAgent(key) {
 	}
 	emit("beforeSelect", store.selected);
 	store.selected = key;
+	store.openTool = null;
 	if (key) localStorage.setItem("pi-team-console.selected", key);
 	else localStorage.removeItem("pi-team-console.selected");
 	store.messages = [];

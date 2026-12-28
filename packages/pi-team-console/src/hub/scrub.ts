@@ -11,7 +11,8 @@ const RULES: Array<[RegExp, string]> = [
 	[/\b(X-[A-Za-z-]*(?:Key|Token|Secret)[A-Za-z-]*\s*:\s*)[^\s'"]+/gi, "$1***"],
 	// name=value and name: value for secret-looking names, and --flag value / --flag=value
 	[/\b((?:[A-Za-z0-9_]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)[A-Za-z0-9_]*)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s'";&|]+)/gi, "$1***"],
-	[/(--(?:[a-z-]*(?:password|passwd|secret|token|api-key|access-key|key)[a-z-]*)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s'";&|]+)/gi, "$1***"],
+	// Start at the last two dashes before a letter, not at every position in a long divider line.
+	[/(--(?=[a-z])(?:[a-z-]*(?:password|passwd|secret|token|api-key|access-key|key)[a-z-]*)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s'";&|]+)/gi, "$1***"],
 	// Well-known token shapes
 	[/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g, "***"],
 	[/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, "***"],

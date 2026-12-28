@@ -213,7 +213,7 @@ async function withExtension(
 		cwd: string;
 	}) => Promise<void>,
 	access?: AccessConfig,
-	hub: Partial<HubOptions> = {},
+	hub: Partial<HubOptions> & { toolOutputs?: boolean } = {},
 ): Promise<void> {
 	const fx = await fixture(undefined, undefined, { ...hub, ...(access ? { access } : {}) });
 	const cwd = await mkdtemp(join(tmpdir(), "pwu-cwd-"));
@@ -440,6 +440,35 @@ test("a blocking UI prompt is re-advertised on reconnect and never appears offli
 		assert.ok(agentsMsg(afterClose));
 		assert.equal(agentOf(afterClose)?.waitingForInput, undefined);
 	});
+});
+
+test("results are read only when a chip opens, from the current session, never from the running tool event", async () => {
+	await withExtension(async ({ browser, fake, ctx, fx }) => {
+		let reads = 0;
+		const call = { toolName: "edit", toolCallId: "example" };
+		const diff = "-1 before\n+1 after";
+		Object.assign(ctx.sessionManager, { getBranch: () => {
+			reads++;
+			return [{ type: "message", message: { role: "toolResult", ...call, details: { diff } } }];
+		} });
+		await fake.fire("tool_execution_start", { ...call, args: { path: "a.ts" } }, ctx);
+		await fake.fire("tool_execution_end", { ...call, result: { details: { diff: "not the saved result" } } }, ctx);
+		const finished = await browser.waitFor(m => m.type === "toolUpdate");
+		assert.ok(finished.type === "toolUpdate");
+		assert.equal(reads, 0);
+		assert.ok(!JSON.stringify(browser.messages).includes("not the saved result"));
+		const req = { type: "toolOutput", agentKey: KEY, messageId: finished.messageId };
+		browser.send({ ...req, requestId: "first" });
+		const result = await browser.waitFor(m => m.type === "toolOutputResult");
+		assert.ok(result.type === "toolOutputResult");
+		assert.deepEqual(result.output, { text: diff, diff: true });
+		assert.ok(!JSON.stringify(await fx.hub.store.tail(KEY)).includes("before"));
+		ctx.sessionManager.getSessionId = () => KEY2;
+		browser.send({ ...req, requestId: "second" });
+		const stale = await browser.waitFor(m => m.type === "toolOutputResult" && m.requestId === "second");
+		assert.ok(stale.type === "toolOutputResult" && !stale.output);
+		assert.equal(reads, 1);
+	}, undefined, { toolOutputs: true });
 });
 
 test("web prompts reach the agent attributed, are not echoed back, and the reply is mirrored", async () => {

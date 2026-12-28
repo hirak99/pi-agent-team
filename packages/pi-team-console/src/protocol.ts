@@ -53,7 +53,16 @@ export interface ImageRef {
 	bytes: number;
 }
 
-/** What the console knows about one tool call, shown when its chip is clicked. Never the output. */
+/** Returned only to the requesting tab, never included in ToolInfo or recorded in history. */
+export interface ToolOutput {
+	text: string;
+	diff?: true;
+	truncated?: true;
+	piTruncated?: true;
+	imagesOmitted?: true;
+}
+
+/** What the console records about a tool call. Never the output. */
 export type ToolState = "running" | "ok" | "error" | "ended";
 
 export interface ToolInfo {
@@ -334,6 +343,8 @@ export interface AgentSummary {
 	canQuit?: true;
 	/** The viewer can open the connected tmux terminal with their existing chat access. */
 	terminal?: true;
+	/** Only for chat users when the operator enabled on-demand output. */
+	toolOutputs?: "ready" | "offline" | "upgrade";
 	state: AgentState;
 	/** True while the bridge is connected, i.e. the chat can reach the agent. */
 	connected: boolean;
@@ -428,6 +439,7 @@ export type BridgeToHub =
 			status?: AgentStatus;
 			/** Whether this session has the team tools of the core extensions; older bridges do not say. */
 			teamTools?: boolean;
+			toolOutputs?: true;
 			/** This root TUI/RPC session may be shown even before registering. */
 			ephemeral?: true;
 			/** This exact session was launched in a built-in Scratch workspace. */
@@ -439,6 +451,7 @@ export type BridgeToHub =
 	| { type: "message"; role: "user" | "assistant" | "note"; text: string; author?: MessageAuthor; body?: string }
 	| { type: "tool"; label: string; toolCallId?: string; toolName?: string; detail?: string }
 	| { type: "toolModels"; toolCallId: string; models: string[] }
+	| { type: "toolOutputResult"; requestId: string; output?: ToolOutput }
 	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
@@ -466,6 +479,7 @@ export interface PromptFromWeb {
 }
 
 export type HubToBridge =
+	| { type: "toolOutput"; requestId: string; callId: string; name: string }
 	| ModelRequest
 	| ReloadAgent
 	/** `quit`: interrupt and shut down, without the idle and unregistered checks of a close. */
@@ -574,6 +588,7 @@ export type ReloadAgentsRequest = { type: "reloadAgents" } & (
 );
 
 export type HubToBrowser =
+	| { type: "toolOutputResult"; agentKey: string; messageId: string; requestId: string; output?: ToolOutput }
 	| TerminalUpdate
 	| LayoutEditUpdate
 	| ReloadAgentsUpdate
@@ -609,6 +624,7 @@ export type HubToBrowser =
 	| { type: "error"; message: string };
 
 export type BrowserToHub =
+	| { type: "toolOutput"; agentKey: string; messageId: string; requestId: string }
 	| TerminalRequest
 	| LayoutEditRequest
 	| ReloadAgentsRequest

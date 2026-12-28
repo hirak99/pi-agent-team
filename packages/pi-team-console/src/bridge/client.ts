@@ -1,7 +1,7 @@
 import { WebSocket } from "ws";
 
 import { PROTOCOL_VERSION } from "../protocol.ts";
-import type { AgentStatus, BridgeToHub, HubToBridge, ModelRequest, PromptFromWeb, ReloadAgent } from "../protocol.ts";
+import type { AgentStatus, BridgeToHub, HubToBridge, ModelRequest, PromptFromWeb, ReloadAgent, ToolOutput } from "../protocol.ts";
 import type { TmuxHint } from "../tmux.ts";
 
 type Reply = Extract<HubToBridge, { type: "flagResult" | "usersResult" }>;
@@ -22,6 +22,7 @@ export interface BridgeClientOptions {
 	scratch?: true;
 	tmux?: TmuxHint;
 	onPrompt: (prompt: PromptFromWeb) => void;
+	onToolOutput?: (callId: string, name: string) => ToolOutput | undefined;
 	onAskAnswer?: (answer: Extract<HubToBridge, { type: "askAnswer" }>) => void;
 	onModelRequest?: (request: ModelRequest) => void;
 	onSessionClose?: (requestId: string, expiresAt: number, current: () => boolean, quit: boolean) => void;
@@ -149,6 +150,7 @@ export class BridgeClient {
 					sessionId: this.options.sessionId,
 					cwd: this.options.cwd,
 					pid: process.pid,
+					...(this.options.onToolOutput ? { toolOutputs: true } : {}),
 					status: this.options.status(),
 					...(this.options.teamTools !== undefined ? { teamTools: this.options.teamTools } : {}),
 					...(this.options.ephemeral ? { ephemeral: true, ...(this.options.scratch ? { scratch: true } : {}) } : {}),
@@ -170,6 +172,16 @@ export class BridgeClient {
 				this.setReady(true);
 				const queued = this.outbox.splice(0);
 				for (const item of queued) ws.send(JSON.stringify(item));
+			} else if (message.type === "toolOutput") {
+				// Replies are private to this connection. Never replay through the reconnect outbox.
+				if (this.ws !== ws || !this.ready || ws.readyState !== WebSocket.OPEN || !this.options.onToolOutput) return;
+				let output: ToolOutput | undefined;
+				try {
+					output = this.options.onToolOutput(message.callId, message.name);
+				} catch {
+					// A disposed session or unsupported result is unavailable, not a bridge failure.
+				}
+				ws.send(JSON.stringify({ type: "toolOutputResult", requestId: message.requestId, ...(output ? { output } : {}) } satisfies BridgeToHub));
 			} else if (message.type === "prompt") {
 				this.options.onPrompt(message);
 			} else if (message.type === "askAnswer") {

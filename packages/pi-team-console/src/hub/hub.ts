@@ -54,6 +54,7 @@ import { renderIndex, renderManifest } from "./branding.ts";
 import { browserTarget } from "./mount.ts";
 import { GOOGLE_FLOW_SECONDS, GoogleBindings, GoogleOAuth } from "./google-oauth.ts";
 import { scrubSecrets } from "./scrub.ts";
+import { cleanToolOutput } from "../tool-output.ts";
 import { LIST_LIMIT_MAX, STATS_RANGES, TASK_FILTERS, WorklistUnavailable, WorklistView, parseSearch, worklistDatabasePath } from "./worklist-view.ts";
 import { timeZoneOk } from "./worklist-stats.ts";
 import type { TaskFilter, TaskViewer } from "./worklist-view.ts";
@@ -162,6 +163,7 @@ interface LiveAgent {
 	ephemeral?: true;
 	scratch?: true;
 	teamTools?: boolean;
+	toolOutputs?: true;
 	tmux?: { pane: VerifiedTmuxPane; tmuxPath: string };
 	idleSince?: string;
 	alive: boolean;
@@ -176,6 +178,8 @@ interface BrowserConn {
 	openKey?: string;
 	alive: boolean;
 	sessionRequests: Set<string>;
+	/** One open chip per tab; no output is retained. The bridge only sees the hub-generated id. */
+	outputRequest?: { id: string; bridge: WebSocket; expires: number; requestId: string; messageId: string; name: string };
 }
 
 interface PendingSessionClose {
@@ -737,7 +741,10 @@ export class Hub {
 	}
 
 	private closeViewsWithoutAccess(): void {
-		for (const browser of this.browsers) if (browser.openKey && !this.canSee(browser.user.id, browser.openKey)) delete browser.openKey;
+		for (const browser of this.browsers) {
+			if (browser.openKey && !this.canSee(browser.user.id, browser.openKey)) delete browser.openKey;
+			if (browser.outputRequest && (!browser.openKey || !this.outputBridge(browser, browser.openKey))) delete browser.outputRequest;
+		}
 		this.terminal.validate();
 	}
 
@@ -1433,6 +1440,10 @@ export class Hub {
 			if (this.closeCandidate(user, agent.key)) agent.canCloseSession = true;
 			if (this.quitCandidate(user, agent.key)) agent.canQuit = true;
 			if (this.terminalCandidate(user, agent.key)) agent.terminal = true;
+			if (this.options.config.toolOutputs && agent.access === "chat") {
+				const live = this.activeAgent(agent.key);
+				agent.toolOutputs = !live ? "offline" : live.toolOutputs ? "ready" : "upgrade";
+			}
 		}
 		const teams = [...new Set(agents.flatMap((agent) => agent.teams))].sort((a, b) => a.localeCompare(b));
 		const profiles = this.canManageSessions(user)
@@ -1679,6 +1690,7 @@ export class Hub {
 				...(message.ephemeral === true ? { ephemeral: true } : {}),
 				...(scratch ? { scratch: true } : {}),
 				...(typeof message.teamTools === "boolean" ? { teamTools: message.teamTools } : {}),
+				...(message.toolOutputs === true ? { toolOutputs: true } : {}),
 				...(status.busy ? {} : { idleSince: now }),
 				alive: true,
 				asks: [],
@@ -1789,6 +1801,21 @@ export class Hub {
 					}
 				}
 				await this.appendAndBroadcast(key, { role: "tool", text: label.slice(0, 300), ...(tool ? { tool } : {}) });
+				return undefined;
+			}
+			case "toolOutputResult": {
+				for (const browser of this.browsers) {
+					const pending = browser.outputRequest;
+					if (!pending || pending.id !== message.requestId || pending.bridge !== ws) continue;
+					delete browser.outputRequest;
+					if (pending.expires < Date.now() || this.outputBridge(browser, key) !== ws) return undefined;
+					const output = cleanToolOutput(message.output, pending.name);
+					this.send(browser.ws, {
+						type: "toolOutputResult", agentKey: key, messageId: pending.messageId,
+						requestId: pending.requestId, ...(output ? { output } : {}),
+					});
+					break;
+				}
 				return undefined;
 			}
 			case "toolModels": {
@@ -2287,6 +2314,35 @@ export class Hub {
 				: "The Pi session couldn't accept a shutdown request.");
 	}
 
+	// ── On-demand tool results ────────────────────────────────────────────────
+
+	private outputBridge(browser: BrowserConn, key: string): WebSocket | undefined {
+		if (!this.options.config.toolOutputs || this.stopped || (this.options.registry && !this.registryHealthy) ||
+			browser.openKey !== key || !this.browserAuthenticated(browser) || !this.canChat(browser.user.id, key)) return;
+		const live = this.activeAgent(key);
+		if (live?.toolOutputs && live.ws.readyState === WebSocket.OPEN) return live.ws;
+	}
+
+	private async requestToolOutput(browser: BrowserConn, request: Extract<BrowserToHub, { type: "toolOutput" }>): Promise<void> {
+		const { agentKey, messageId, requestId } = request;
+		if (!isValidAgentKey(agentKey) || typeof messageId !== "string" || messageId.length > 64 ||
+			typeof requestId !== "string" || !requestId || requestId.length > 64) return;
+		const bridge = this.outputBridge(browser, agentKey);
+		if (!bridge) return;
+		// Resolve an actual retained chip here. Never forward a browser-supplied Pi call id or path.
+		delete browser.outputRequest;
+		const chip = await this.store.getMessage(agentKey, messageId);
+		if (bridge !== this.outputBridge(browser, agentKey)) return;
+		const tool = chip?.role === "tool" ? chip.tool : undefined;
+		if (!tool?.callId || (tool.state !== "ok" && tool.state !== "error")) {
+			this.send(browser.ws, { type: "toolOutputResult", agentKey, messageId, requestId });
+			return;
+		}
+		const id = randomUUID();
+		browser.outputRequest = { id, bridge, requestId, messageId, name: tool.name, expires: Date.now() + 8000 };
+		this.send(bridge, { type: "toolOutput", requestId: id, callId: tool.callId, name: tool.name });
+	}
+
 	// ── Pi terminals ─────────────────────────────────────────────────────────
 
 	private terminalCandidate(user: string, key: string): LiveAgent | undefined {
@@ -2582,6 +2638,9 @@ export class Hub {
 		const keyOf = (value: unknown): string | undefined => (isValidAgentKey(value) ? value : undefined);
 
 		switch (message.type) {
+			case "toolOutput":
+				await this.requestToolOutput(browser, message);
+				return;
 			case "terminalOpen":
 			case "terminalClose":
 			case "terminalControl":
@@ -2627,7 +2686,10 @@ export class Hub {
 			case "open": {
 				const key = keyOf(message.agentKey);
 				if (!key || !this.canSee(user.id, key)) return fail("Unknown agent");
-				if (browser.openKey !== key) this.terminal.close(browser);
+				if (browser.openKey !== key) {
+					delete browser.outputRequest;
+					this.terminal.close(browser);
+				}
 				browser.openKey = key;
 				const { messages, hasMore } = await this.store.tail(key, INITIAL_HISTORY_PAGE);
 				if (!this.browserAuthenticated(browser) || browser.openKey !== key || !this.canSee(user.id, key)) return;

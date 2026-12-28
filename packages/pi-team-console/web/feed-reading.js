@@ -6,6 +6,8 @@ export function captureReading(feed) {
 	const latest = feed.querySelector(".body[data-latest]");
 	const bounds = feed.getBoundingClientRect();
 	const rect = panel?.getBoundingClientRect();
+	const output = panel?.parentElement?.querySelector(".tool-output");
+	const outRect = output?.getBoundingClientRect();
 	return {
 		// The latest answer had no Show more button. Once superseded, treat it like one the reader opened.
 		// Include answers above the viewport: folding them would shift the text being read below them.
@@ -14,6 +16,8 @@ export function captureReading(feed) {
 			id: panel.dataset.detail,
 			top: panel.scrollTop,
 			left: panel.scrollLeft,
+			output: output && { top: output.scrollTop, left: output.scrollLeft,
+				offset: outRect.bottom > bounds.top && outRect.top < bounds.bottom ? outRect.top - bounds.top : undefined },
 			offset: rect.bottom > bounds.top && rect.top < bounds.bottom ? rect.top - bounds.top : undefined,
 		},
 	};
@@ -26,6 +30,14 @@ export function restorePanel(feed, saved) {
 	if (!panel || panel.dataset.detail !== saved.id) return;
 	panel.scrollTop = saved.top;
 	panel.scrollLeft = saved.left;
+	const output = saved.output && panel.parentElement.querySelector(".tool-output");
+	if (output) {
+		output.scrollTop = saved.output.top;
+		output.scrollLeft = saved.output.left;
+		if (saved.output.offset !== undefined && (saved.output.top || saved.output.left)) {
+			return feed.scrollTop + output.getBoundingClientRect().top - feed.getBoundingClientRect().top - saved.output.offset;
+		}
+	}
 	if (saved.offset !== undefined && (saved.top || saved.left)) {
 		return feed.scrollTop + panel.getBoundingClientRect().top - feed.getBoundingClientRect().top - saved.offset;
 	}

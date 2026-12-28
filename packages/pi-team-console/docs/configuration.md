@@ -50,7 +50,7 @@ times the budget.
 - Reload without restarting: send the hub `SIGHUP` (`systemctl --user reload
   pi-team-console` if installed as a service). Changes to users, `access`,
   `history`, `server.name`, `sessionControls`, `reloadOperators`, `layoutEditors`, `serverStats`, `push`,
-  `toolDetails` and `messageDetails` take effect. A removed user or one with a
+  `toolDetails`, `toolOutputs` and `messageDetails` take effect. A removed user or one with a
   new password is signed out everywhere. Changes to `server.host`, `port`,
   `basePath` or `secure` need a restart and are reported. An invalid config is
   rejected and the previous one stays in force. For public access and Google
@@ -335,7 +335,7 @@ single-agent chat `/reload` command is unchanged.
 Tapping a tool chip in the chat opens a panel with the tool, when it started,
 how it ended (running, finished with the time taken, failed, or "ended without
 reporting a result" if the agent stopped first) and the exact command (for
-`bash`) or arguments. Tool *outputs* are never sent. File contents, message
+`bash`) or arguments. In the arguments, file contents, message
 text and any long value are reduced to their size (`content: (1204 chars)`),
 the rest is shortened to 1 KB, and common secret shapes (passwords, tokens,
 API keys, `Authorization` headers, credentials in URLs) are replaced by `***`.
@@ -348,6 +348,27 @@ its recipient from the tool result when it finishes, so its chip starts as
 (`📨 → dev, ml, Build Agent`, or `📨 → everyone` for `all: true`). That scrubbing is best effort, not a guarantee. To stop commands being shown
 at all, set `"toolDetails": false`; chips then still show their state. Chips
 recorded before this existed stay plain.
+
+### Tool outputs (off by default)
+
+To show results under the arguments when a person opens a chip, set
+`"toolOutputs": true` at the top level of the hub's `config.json` and reload
+its configuration. After upgrading the code, restart the hub, refresh the
+browser and run `/reload` once in each idle Pi session.
+
+**This lets everyone with `chat` access to an agent inspect its results**,
+even without a Terminal tab. Check [access](#access-who-may-see-and-talk-to-which-agent) first. Outputs can include
+private files, messages and credentials. Secret scrubbing is best effort, not a
+security boundary. `view` users cannot request results. `toolDetails` controls
+arguments independently; it does not turn off results. Discord does not receive them.
+
+The hub asks the connected Pi session for the matching result on its current
+branch and sends it only to the requesting tab. Older chips work too if the
+result is still available. The Console doesn't save outputs in its history,
+read files named in the output or run tools again. Closing the chip discards
+the displayed result. Text and edit diffs are limited to 50 KiB or 2,000 lines,
+whichever comes first (the end for `bash`, the start otherwise). Pi or the tool
+may already have shortened them. Images and other attachments are omitted.
 
 ## Notification text
 

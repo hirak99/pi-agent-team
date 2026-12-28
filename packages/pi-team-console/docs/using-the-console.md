@@ -195,7 +195,10 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   touch screen) copies its markdown as written; a card's `[Review Needed]` or
   `[Highlight]` label is left out. Images have no copy button.
 - **Chat**: assistant text and [tool-call chips](configuration.md#tool-call-details),
-  as in Discord; no reasoning or tool output. Team messages, jobs and watches
+  without private reasoning. Tap a chip to inspect the call. If the operator enabled
+  [tool outputs](configuration.md#tool-outputs-off-by-default) and you have chat
+  access, the panel also shows the result or error. For `edit` it shows Pi's diff,
+  with removed lines in red and added lines in green. Team messages, jobs and watches
   can also appear as [notification notes](configuration.md#notification-text).
   The agent sees messages from people as `[Name (id: user-id)]: …`.
 - Long messages fold (> ~14 lines) unless they are flagged, highlighted,
