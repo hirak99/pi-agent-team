@@ -198,7 +198,10 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   without private reasoning. Tap a chip to inspect the call. If the operator enabled
   [tool outputs](configuration.md#tool-outputs-off-by-default) and you have chat
   access, the panel also shows the result or error. For `edit` it shows Pi's diff,
-  with removed lines in red and added lines in green. Team messages, jobs and watches
+  with removed lines in red and added lines in green. For a successful `write`,
+  **Written content** shows what the agent supplied at the time, even if the file
+  has since changed. If the input is missing, you see Pi's confirmation instead.
+  Team messages, jobs and watches
   can also appear as [notification notes](configuration.md#notification-text).
   The agent sees messages from people as `[Name (id: user-id)]: …`.
 - Long messages fold (> ~14 lines) unless they are flagged, highlighted,

@@ -22,6 +22,38 @@ test("only the exact, unambiguous tool result is eligible; use Pi's display diff
 	assert.equal(lookupToolOutput([{ type: "message", message: { ...ok.message, role: "user" } }], "call", "edit"), undefined);
 });
 
+function writeCall(content: unknown, id = "call", name = "write") {
+	return { type: "toolCall", name, id, arguments: { path: "example.txt", content } };
+}
+
+const assistant = (...content: unknown[]) => ({ type: "message", message: { role: "assistant", content } });
+
+test("successful writes show only the matching historical input, including empty files; both boundaries scrub and limit it", () => {
+	const receipt = result("write", "Successfully wrote to example.txt");
+	const original = "API_KEY=hidden\n" + "x".repeat(60000);
+	const turn = assistant(writeCall("unrelated", "other"), writeCall(original));
+	const output = lookupToolOutput([turn, receipt, assistant(writeCall("later", "later"))], "call", "write");
+	assert.ok(output?.written && output.truncated);
+	assert.equal(output.text, "API_KEY=***\n".padEnd(51200, "x"));
+	assert.deepEqual(cleanToolOutput(output, "write"), output);
+	assert.equal(cleanToolOutput(output, "read")?.written, undefined);
+	assert.deepEqual(lookupToolOutput([assistant(writeCall("")), receipt], "call", "write"), { text: "", written: true });
+});
+
+test("failed, missing, reordered or ambiguous writes never disclose an input", () => {
+	const call = assistant(writeCall("sensitive"));
+	const receipt = result("write", "receipt");
+	const failed = result("write", "error", {}, true);
+	assert.equal(lookupToolOutput([call], "call", "write"), undefined);
+	assert.deepEqual(lookupToolOutput([call, failed], "call", "write"), { text: "error" });
+	for (const branch of [
+		[receipt], [receipt, call], [call, call, receipt], [call, receipt, call],
+		[assistant(writeCall("wrong tool", "call", "edit")), receipt], [assistant(writeCall({})), receipt],
+		[{ ...call, message: { ...call.message, role: "user" } }, receipt],
+		[call, { ...receipt, message: { ...receipt.message, isError: undefined } }],
+	]) assert.deepEqual(lookupToolOutput(branch, "call", "write"), { text: "receipt" });
+});
+
 test("only text blocks leave the bridge; scrub, omit images, keep Pi truncation and never read output paths", () => {
 	const r = result("read", "API_TOKEN=example", { truncation: { truncated: true }, fullOutputPath: "/never", diff: "internal" });
 	const content = [...r.message.content, { type: "image", data: "private" }, { type: "text", text: "\x1b[31mred\x1b[0m" }];
@@ -109,6 +141,21 @@ test("default off; enabled output is requested by retained chip, bound to one ta
 	} finally {
 		await fx.cleanup();
 	}
+});
+
+test("the write chip distinguishes empty files, original input and a receipt from an older bridge", () => {
+	const agent = { key: KEY, access: "chat", toolOutputs: "ready" };
+	const chip = { id: "example", tool: { state: "ok", name: "write" } };
+	function display(output: unknown) {
+		let request = {};
+		const panel = createToolOutput((r: object) => (request = r), () => {});
+		panel.sync(agent, chip);
+		panel.receive({ ...request, output });
+		return panel.html(chip, (s: string) => s.replaceAll("<", "&lt;"));
+	}
+	assert.match(display({ written: true, text: "" }), /Written content.*Empty file/);
+	assert.match(display({ written: true, text: "<html>" }), /Written content.*&lt;html>/);
+	assert.match(display({ text: "receipt" }), /Output.*receipt/);
 });
 
 test("a browser keeps only the open result, ignores late replies and escapes diff text", () => {

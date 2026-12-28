@@ -30,6 +30,7 @@ export function cleanToolOutput(raw: unknown, name: string): ToolOutput | undefi
 	return {
 		text,
 		...(name === "edit" && raw.diff === true ? { diff: true } : {}),
+		...(name === "write" && raw.written === true ? { written: true } : {}),
 		...(cut || raw.truncated === true ? { truncated: true } : {}),
 		...(raw.piTruncated === true ? { piTruncated: true } : {}),
 		...(raw.imagesOmitted === true ? { imagesOmitted: true } : {}),
@@ -39,14 +40,24 @@ export function cleanToolOutput(raw: unknown, name: string): ToolOutput | undefi
 /** Search only the current Pi branch, including pre-compaction results. Never read a file named in output. */
 export function lookupToolOutput(branch: readonly unknown[], callId: string, name: string): ToolOutput | undefined {
 	let match: Record<string, unknown> | undefined;
+	// A write result is just a receipt. null means a malformed or ambiguous input: use the receipt instead.
+	let written: string | null | undefined;
 	for (const entry of branch) {
 		if (!record(entry) || entry.type !== "message" || !record(entry.message)) continue;
 		const message = entry.message;
+		if (name === "write" && message.role === "assistant" && Array.isArray(message.content)) {
+			for (const call of message.content) {
+				if (call?.type !== "toolCall" || call.id !== callId) continue;
+				written = !match && written === undefined && call.name === "write" && typeof call.arguments?.content === "string"
+					? call.arguments.content : null;
+			}
+		}
 		if (message.role !== "toolResult" || message.toolCallId !== callId) continue;
 		if (match || message.toolName !== name) return undefined; // Ambiguous IDs must not return another call's result.
 		match = message;
 	}
 	if (!match) return undefined;
+	if (match.isError === false && typeof written === "string") return cleanToolOutput({ written: true, text: written }, name);
 	const details = record(match.details) ? match.details : undefined;
 	if (name === "edit" && !match.isError && typeof details?.diff === "string" && details.diff) {
 		return cleanToolOutput({ diff: true, text: details.diff }, name);

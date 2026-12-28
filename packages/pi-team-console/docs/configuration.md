@@ -366,7 +366,9 @@ The hub asks the connected Pi session for the matching result on its current
 branch and sends it only to the requesting tab. Older chips work too if the
 result is still available. The Console doesn't save outputs in its history,
 read files named in the output or run tools again. Closing the chip discards
-the displayed result. Text and edit diffs are limited to 50 KiB or 2,000 lines,
+the displayed result. For a successful `write`, the panel shows the original
+`content` argument if Pi still has it, not the current file. This also applies
+when `toolDetails` is off. Text, written content and edit diffs are limited to 50 KiB or 2,000 lines,
 whichever comes first (the end for `bash`, the start otherwise). Pi or the tool
 may already have shortened them. Images and other attachments are omitted.
 

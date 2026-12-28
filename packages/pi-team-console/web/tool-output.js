@@ -25,14 +25,16 @@ export function createToolOutput(send, redraw) {
 		clearTimeout(current.timer);
 		current.requestId = null;
 		current.output = output;
-		current.note = !output ? "Output unavailable for this call." : !output.text && !output.imagesOmitted ? "No text output." : "";
+		current.note = "";
+		if (!output) current.note = "Output unavailable for this call.";
+		else if (!output.text && !output.imagesOmitted) current.note = output.written ? "Empty file." : "No text output.";
 		redraw();
 	}
 	function html(chip, esc) {
 		if (!current || current.messageId !== chip.id) return "";
 		const { output, note } = current;
 		const failed = chip.tool.state === "error";
-		const title = failed ? "Error" : output?.diff ? "Diff" : "Output";
+		const title = failed ? "Error" : output?.diff ? "Diff" : output?.written ? "Written content" : "Output";
 		let body = "";
 		if (output?.text) {
 			const text = output.diff ? output.text.split("\n").map((line) => {

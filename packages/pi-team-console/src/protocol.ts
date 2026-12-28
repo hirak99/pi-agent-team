@@ -57,6 +57,7 @@ export interface ImageRef {
 export interface ToolOutput {
 	text: string;
 	diff?: true;
+	written?: true;
 	truncated?: true;
 	piTruncated?: true;
 	imagesOmitted?: true;
