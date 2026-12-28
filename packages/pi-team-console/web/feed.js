@@ -2,6 +2,7 @@
 import { store, send, emit, nameOf, agentLabel, selectedAgent, toast } from "./store.js";
 import { chipClasses, stateText, toggleOpenTool } from "./tool-format.js";
 import { createToolOutput } from "./tool-output.js";
+import { closeSearch, paintSearch } from "./chat-search.js";
 import { toolChipText } from "./subagent-models.js";
 import { latestLabel, liveAction, needsMoreNewer, showLatest, wantsNewer } from "./history-window.js";
 import { esc, renderInline, renderMarkdown, stripTagLine, parseTags, fmtTime, dur } from "./render.js";
@@ -155,7 +156,7 @@ function feedHtml() {
 				const attrs = c.tool ? ` data-tid="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${open}"` : "";
 				const text = toolChipText(c);
 				const title = c.tool?.subagentModels?.length ? `${c.tool.label ?? c.text}\n${c.tool.subagentModels.join(", ")}` : text;
-				chips += `<span class="${chipClasses(c.tool, open)}"${attrs} title="${esc(title)}">${esc(text)}${c.tool?.state === "error" ? " ✗" : ""}</span>`;
+				chips += `<span data-mid="${esc(c.id)}" class="${chipClasses(c.tool, open)}"${attrs} title="${esc(title)}">${esc(text)}${c.tool?.state === "error" ? " ✗" : ""}</span>`;
 				if (open) details += toolDetailHtml(c);
 			}
 			i--;
@@ -169,10 +170,10 @@ function feedHtml() {
 
 /** A notification note; one that carries its text is clickable and opens it underneath (one open at a time, like tool chips). */
 function noteHtml(m) {
-	if (!m.body) return `<div class="note"><div class="md">${md(m.id, m.text, false)}</div></div>`;
+	if (!m.body) return `<div class="note" data-mid="${esc(m.id)}"><div class="md">${md(m.id, m.text, false)}</div></div>`;
 	const open = store.openTool === m.id;
 	return (
-		`<div class="note clickable${open ? " open" : ""}" data-tid="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${open}" title="Click to read">` +
+		`<div class="note clickable${open ? " open" : ""}" data-mid="${esc(m.id)}" data-tid="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${open}" title="Click to read">` +
 		`<div class="md">${md(m.id, m.text, false)}</div></div>` +
 		(open ? `<div class="tdetail"><div class="thead">${esc(fmtTime(m.ts))}</div><pre data-detail="${esc(m.id)}">${esc(m.body)}</pre></div>` : "")
 	);
@@ -183,6 +184,7 @@ function toggleTool(chip) {
 	// Collapsing a tall panel above the clicked row can pull the new selection offscreen.
 	const switching = store.openTool && store.openTool !== id && chip.classList.contains("tool");
 	const top = switching && chip.getBoundingClientRect().top;
+	store.searchDetail = null;
 	store.openTool = toggleOpenTool(store.openTool, id);
 	renderFeed("keep");
 	if (switching) {
@@ -224,8 +226,9 @@ export function renderFeed(mode = "keep") {
 	const reading = mode === "replace" || mode === "reveal" ? null : captureReading(feed);
 	rememberMermaidViews(feed);
 	const chip = store.loaded && store.openTool && store.messages.find((m) => m.id === store.openTool && m.role === "tool");
-	toolOutput.sync(selectedAgent(), chip);
+	toolOutput.sync(selectedAgent(), store.searchDetail === store.openTool ? null : chip);
 	feed.innerHTML = feedHtml();
+	const match = paintSearch(feed);
 	renderMermaid(feed, () => {
 		applyFolding();
 		if (stick && !store.hasNewer) feed.scrollTop = feed.scrollHeight;
@@ -246,6 +249,7 @@ export function renderFeed(mode = "keep") {
 	}
 	updateLatest();
 	scheduleRead();
+	return match;
 }
 
 const distanceFromBottom = () => {
@@ -266,6 +270,7 @@ export function updateLatest() {
 /** Back to the newest message: scroll down when it is loaded, otherwise load the newest page again. */
 export function goLatest() {
 	if (!store.selected) return;
+	closeSearch();
 	store.newCount = 0;
 	if (store.hasNewer) {
 		send({ type: "open", agentKey: store.selected });
@@ -388,6 +393,7 @@ export function startQuote(messageId) {
 
 /** Bring a message into view. One that is not loaded is fetched with a window of history around it first. */
 export function jumpTo(messageId) {
+	closeSearch();
 	// If another view hid the feed, restore it without scrolling to the bottom first:
 	// the resize of the feed would then keep it at the bottom, overriding the jump.
 	const fromBoard = document.body.classList.contains("show-board") || document.body.classList.contains("show-terminal");
@@ -411,16 +417,38 @@ export function jumpTo(messageId) {
 	reveal(el, fromBoard);
 }
 
-/** The hub sent a window of history around the jumped-to message. */
-export function onAroundWindow(m) {
-	const pending = store.pendingJump;
-	store.pendingJump = null;
+function replaceWindow(m) {
 	store.messages = m.messages;
 	store.hasMore = m.hasMore;
 	store.hasNewer = Boolean(m.hasNewer);
 	store.loadingOlder = false;
 	store.loadingNewer = false;
 	store.newCount = 0;
+}
+
+export function showSearchHit(hit, page) {
+	if (page) replaceWindow(page);
+	store.searchHit = hit;
+	if (store.messages.some(m => m.id === hit.messageId && m.role === "assistant")) store.expanded.add(hit.messageId);
+	if (store.searchDetail) store.openTool = store.searchDetail = null;
+	if (hit.field !== "text" && store.openTool !== hit.messageId) {
+		// Unfold the recorded input or note, without asking Pi for the result.
+		store.openTool = store.searchDetail = hit.messageId;
+	}
+	const feed = $("feed");
+	feed.dispatchEvent(new Event("programmatic-scroll"));
+	const target = renderFeed("reveal");
+	if (!target) return toast("That match is no longer available.");
+	target.scrollIntoView({ block: "center", inline: "nearest" });
+	lastTop = feed.scrollTop;
+	updateLatest();
+}
+
+/** The hub sent a window of history around the jumped-to message. */
+export function onAroundWindow(m) {
+	const pending = store.pendingJump;
+	store.pendingJump = null;
+	replaceWindow(m);
 	renderFeed("reveal");
 	const el = $("feed").querySelector(`.msg[data-mid="${CSS.escape(m.around)}"]`);
 	if (el) reveal(el, true);

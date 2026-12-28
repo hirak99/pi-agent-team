@@ -243,6 +243,17 @@ main { grid-column:2; grid-row:4; display:grid; grid-template-columns:minmax(0,1
 .chead-scroll > *, .chead-details > * { flex:none; }
 .chead-details { display:contents; }
 .session-close { flex:none; white-space:nowrap; }
+#find-open, #find-chat button { display:grid; place-items:center; flex:none; color:var(--text); background:none; padding:0; border:1px solid transparent; border-radius:7px; width:36px; height:36px; font-size:20px; cursor:pointer; }
+#find-open { margin-left:auto; height:28px; color:var(--muted); }
+body:is(.show-terminal,.show-board) #find-open, body.reading #find-open, .chead.finding > :not(#find-chat) { display:none !important; }
+.chead.finding, body.reading .chead.finding { padding:6px 10px; cursor:default; }
+#find-chat { display:flex; align-items:center; width:100%; gap:4px; }
+#find-query { font:16px system-ui; flex:1; min-width:0; padding:6px 9px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:7px; }
+#find-chat #find-regex { font:16px monospace; border-color:var(--line); }
+#find-open:hover, #find-chat button:hover, #find-chat #find-regex[aria-pressed="true"] { color:var(--accent); background:var(--accent-bg); border-color:var(--accent); }
+#find-chat[aria-busy="true"] #find-query { border-color:var(--accent); }
+.feed mark.find-hit { background:#ffd269; color:#252011; border-radius:2px; }
+.feed .find-target { outline:2px solid #ffd269; outline-offset:1px; }
 .quit-warnings, .session-action.quit-confirm { color:var(--blocked-text); }
 .chead .sline { display:none; }
 .chead h1 { font-size:17px; margin:0; min-width:0; }

@@ -215,7 +215,7 @@ function display(pre, diagram) {
 	const key = stateKeys.get(pre);
 	stateKeys.set(figure, key);
 	const saved = views.get(key);
-	details.open = saved?.sourceOpen ?? false;
+	details.open = Boolean(saved?.sourceOpen || pre.querySelector("mark.find-hit"));
 	pre.replaceWith(figure);
 	details.append(pre);
 	pre.removeAttribute("data-mermaid-source");

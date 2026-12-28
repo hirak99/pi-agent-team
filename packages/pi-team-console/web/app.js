@@ -3,7 +3,8 @@ import { store, on, send, setSocket, selectAgent, selectedAgent, agentLabel, nee
 import { esc, dur } from "./render.js";
 import { initSidebar, onSidebarRender, renderSidebar, revealSidebarSelection } from "./sidebar.js";
 import { createViewSwitcher } from "./view-switcher.js";
-import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead, toolOutput } from "./feed.js";
+import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead, showSearchHit, toolOutput } from "./feed.js";
+import { closeSearch, initSearch, receiveSearch } from "./chat-search.js";
 import { initBoard, renderBoard, renderTabs, switchView } from "./board.js";
 import { checkComposerSends, composerConnection, composerUser, initComposer, receiveSendResult, renderComposer } from "./composer.js";
 import { askFailed, initAsks, receiveAsks, renderAsks, resetAsks } from "./asks.js";
@@ -39,6 +40,7 @@ const viewSwitcher = createViewSwitcher({
 const tasksPage = createTasksPage({
 	// The page replaces the chat area. Leave the terminal and the phone's agent drawer behind, and put the chat back as it was.
 	onShow: () => {
+		closeSearch();
 		if (document.body.classList.contains("show-terminal")) switchView("chat");
 		document.body.classList.remove("show-agents");
 		viewSwitcher.setView("tasks");
@@ -78,6 +80,7 @@ function renderChatHeader() {
 	const a = selectedAgent();
 	const displayName = agentLabel(a);
 	const state = a?.waitingForInput ? "blocked" : a?.state;
+	$("find-open").hidden = !a;
 	const title = $("chead-title");
 	title.title = displayName;
 	title.classList.toggle("orig", !a);
@@ -291,11 +294,22 @@ function handle(m) {
 			applyPendingAgent();
 			break;
 		}
+		case "chatSearchResult":
+			receiveSearch(m, (hit, page) => {
+				if (page) {
+					noteAuthors(page.messages);
+					setMarks(page.marks);
+				}
+				showSearchHit(hit, page);
+				if (page) renderBoard();
+			});
+			break;
 		case "history": {
 			if (m.agentKey !== store.selected) break;
+			// A search or board jump may have replaced the window while a page was in flight.
+			if ((m.older && !store.loadingOlder) || (m.newer && !store.loadingNewer)) break;
 			noteAuthors(m.messages);
 			if (m.newer) {
-				noteAuthors(m.messages);
 				mergeMarks(m.marks ?? []);
 				onNewerPage(m);
 				renderBoard();
@@ -396,6 +410,7 @@ function connect() {
 	socket.onclose = async () => {
 		if (!active || socket !== ws) return;
 		store.openedKey = null;
+		closeSearch();
 		if (store.openTool && selectedAgent()?.toolOutputs) {
 			store.openTool = null;
 			renderFeed("keep");
@@ -496,8 +511,9 @@ function showLogin() {
 	if (ws) ws.close();
 	ws = null;
 	setSocket(null);
+	closeSearch();
 	toolOutput.clear();
-	store.openTool = null;
+	store.openTool = store.searchDetail = null;
 	$("feed").replaceChildren();
 	modelSocketReady = false;
 	resetSessionControls();
@@ -555,6 +571,7 @@ async function logout() {
 function wire() {
 	initSidebar();
 	initFeed();
+	initSearch();
 	initBoard();
 	initComposer();
 	initAsks(() => switchView("terminal"));

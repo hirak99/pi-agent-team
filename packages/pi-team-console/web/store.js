@@ -32,6 +32,8 @@ export const store = {
 	clearFlagOnReply: true,
 	expanded: new Set(), // message ids the user unfolded
 	openTool: null, // id of the tool chip or note whose details are open (one at a time)
+	searchDetail: null, // opened by a search, not an explicit request to load output
+	searchHit: null,
 	shownMsg: null, // message whose hover actions are pinned open (touch)
 	boardTab: "all",
 	users: new Map(), // user id -> display name
@@ -118,7 +120,7 @@ export function selectAgent(key) {
 	}
 	emit("beforeSelect", store.selected);
 	store.selected = key;
-	store.openTool = null;
+	store.openTool = store.searchDetail = store.searchHit = null;
 	if (key) localStorage.setItem("pi-team-console.selected", key);
 	else localStorage.removeItem("pi-team-console.selected");
 	store.messages = [];

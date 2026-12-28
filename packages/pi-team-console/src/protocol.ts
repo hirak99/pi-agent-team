@@ -588,7 +588,33 @@ export type ReloadAgentsRequest = { type: "reloadAgents" } & (
 	| { action: "confirm" | "cancel"; id: string }
 );
 
+export interface SearchCursor {
+	seq: number;
+	field: "text" | "detail" | "body";
+	start: number;
+}
+
+export interface ChatSearch {
+	type: "chatSearch";
+	agentKey: string;
+	requestId: string;
+	query: string;
+	regex: boolean;
+	direction: "older" | "newer";
+	cursor?: SearchCursor;
+	/** The contiguous window already on the screen. */
+	firstSeq: number;
+	lastSeq: number;
+}
+
+export interface SearchResult {
+	hit?: SearchCursor & { messageId: string; length: number };
+	error?: string;
+}
+
 export type HubToBrowser =
+	| ({ type: "chatSearchResult"; agentKey: string; requestId: string;
+		window?: { messages: ChatMessage[]; marks: Mark[]; hasMore: boolean; hasNewer: boolean } } & SearchResult)
 	| { type: "toolOutputResult"; agentKey: string; messageId: string; requestId: string; output?: ToolOutput }
 	| TerminalUpdate
 	| LayoutEditUpdate
@@ -625,6 +651,7 @@ export type HubToBrowser =
 	| { type: "error"; message: string };
 
 export type BrowserToHub =
+	| ChatSearch
 	| { type: "toolOutput"; agentKey: string; messageId: string; requestId: string }
 	| TerminalRequest
 	| LayoutEditRequest

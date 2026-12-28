@@ -160,6 +160,17 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
 
 ### Read and navigate chat
 
+- **Search chat**: tap the magnifying glass in the agent header or press `Ctrl+F`
+  (`Cmd+F` on Mac). Type your search and press `Enter` or **↑** for the newest
+  match, then again for older matches. **↓** or `Shift+Enter` goes the other way.
+  **←** or `Esc` closes search without leaving the message.
+  Searches ignore case. Text is literal unless you turn on `.*` for a regular
+  expression, for example `run [0-9]+`. Use the pattern without enclosing slashes.
+  Empty matches are skipped and slow searches time out.
+
+  Search covers this agent's retained chat, including unloaded messages, chip labels,
+  recorded arguments and notification notes. It searches the stored text, so Markdown
+  syntax can match too. It doesn't search tool outputs or Pi's session files.
 - **History**: the chat opens on the newest 50 entries (including tool chips).
   It loads up to 100 older entries as you near the top, including automatically
   when the first page doesn't fill the chat pane. Images load near the viewport.

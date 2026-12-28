@@ -4,7 +4,8 @@ import { basename, join } from "node:path";
 
 import { REPLY_TITLE_MAX, excerpt } from "../protocol.ts";
 import { MAX_MODEL_FAVORITES, parseModelPreset, type ModelPreset } from "../model-picker.ts";
-import type { ChatMessage, ImageRef, Mark, MarkKind, ToolInfo } from "../protocol.ts";
+import type { ChatMessage, ChatSearch, ImageRef, Mark, MarkKind, ToolInfo } from "../protocol.ts";
+import { searchHistory } from "./chat-search.ts";
 import type { ConsolePaths } from "../config.ts";
 
 const AGENT_KEY = /^[A-Za-z0-9_-]{8,80}$/;
@@ -357,6 +358,11 @@ export class HubStore {
 	async runningTools(key: string): Promise<string[]> {
 		const messages = await this.history(key);
 		return messages.slice(-300).flatMap((m) => (m.tool?.state === "running" ? [m.tool.callId] : []));
+	}
+
+	async search(request: ChatSearch, signal: AbortSignal) {
+		// Snapshot the order: a trim or a new message must not shift the worker's cursor.
+		return searchHistory((await this.history(request.agentKey)).slice(), request, signal);
 	}
 
 	async tail(key: string, limit = 200): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {

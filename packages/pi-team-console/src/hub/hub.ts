@@ -55,6 +55,7 @@ import { browserTarget } from "./mount.ts";
 import { GOOGLE_FLOW_SECONDS, GoogleBindings, GoogleOAuth } from "./google-oauth.ts";
 import { scrubSecrets } from "./scrub.ts";
 import { cleanToolOutput } from "../tool-output.ts";
+import { validSearch } from "./chat-search.ts";
 import { LIST_LIMIT_MAX, STATS_RANGES, TASK_FILTERS, WorklistUnavailable, WorklistView, parseSearch, worklistDatabasePath } from "./worklist-view.ts";
 import { timeZoneOk } from "./worklist-stats.ts";
 import type { TaskFilter, TaskViewer } from "./worklist-view.ts";
@@ -178,6 +179,7 @@ interface BrowserConn {
 	openKey?: string;
 	alive: boolean;
 	sessionRequests: Set<string>;
+	search?: AbortController;
 	/** One open chip per tab; no output is retained. The bridge only sees the hub-generated id. */
 	outputRequest?: { id: string; bridge: WebSocket; expires: number; requestId: string; messageId: string; name: string };
 }
@@ -742,7 +744,10 @@ export class Hub {
 
 	private closeViewsWithoutAccess(): void {
 		for (const browser of this.browsers) {
-			if (browser.openKey && !this.canSee(browser.user.id, browser.openKey)) delete browser.openKey;
+			if (browser.openKey && !this.canSee(browser.user.id, browser.openKey)) {
+				browser.search?.abort();
+				delete browser.openKey;
+			}
 			if (browser.outputRequest && (!browser.openKey || !this.outputBridge(browser, browser.openKey))) delete browser.outputRequest;
 		}
 		this.terminal.validate();
@@ -2510,6 +2515,7 @@ export class Hub {
 			void work.then(() => this.browserWork.delete(work));
 		});
 		ws.on("close", () => {
+			browser.search?.abort();
 			this.terminal.forget(browser);
 			this.closeModelRequests(ws);
 			this.browsers.delete(browser);
@@ -2686,6 +2692,7 @@ export class Hub {
 			case "open": {
 				const key = keyOf(message.agentKey);
 				if (!key || !this.canSee(user.id, key)) return fail("Unknown agent");
+				browser.search?.abort();
 				if (browser.openKey !== key) {
 					delete browser.outputRequest;
 					this.terminal.close(browser);
@@ -2695,6 +2702,31 @@ export class Hub {
 				if (!this.browserAuthenticated(browser) || browser.openKey !== key || !this.canSee(user.id, key)) return;
 				this.send(browser.ws, { type: "history", agentKey: key, messages, marks: this.store.marksFor(key, user.id), hasMore });
 				this.sendAsks(browser, key);
+				return;
+			}
+			case "chatSearch": {
+				const key = keyOf(message.agentKey);
+				const { requestId } = message;
+				if (!key || browser.openKey !== key || !this.canSee(user.id, key) || typeof requestId !== "string" || requestId.length > 80) return;
+				const reply = { type: "chatSearchResult", agentKey: key, requestId } as const;
+				if (!validSearch(message)) return this.send(browser.ws, { ...reply, error: "Invalid search." });
+				browser.search?.abort();
+				const controller = browser.search = new AbortController();
+				const current = () => !controller.signal.aborted && this.browserAuthenticated(browser) && browser.openKey === key && this.canSee(user.id, key);
+				try {
+					const result = await this.store.search(message, controller.signal);
+					if (!current()) return;
+					const { hit } = result;
+					if (!hit || (hit.seq >= message.firstSeq && hit.seq <= message.lastSeq)) return this.send(browser.ws, { ...reply, ...result });
+					const window = await this.store.around(key, hit.messageId);
+					if (!current()) return;
+					if (!window) return this.send(browser.ws, { ...reply, error: "That message is no longer in history." });
+					this.send(browser.ws, { ...reply, hit, window: { ...window, marks: this.store.marksFor(key, user.id) } });
+				} catch {
+					if (current()) this.send(browser.ws, { ...reply, error: "Search unavailable." });
+				} finally {
+					if (browser.search === controller) delete browser.search;
+				}
 				return;
 			}
 			case "older": {
