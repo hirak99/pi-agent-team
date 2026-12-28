@@ -71,10 +71,11 @@ type MaintenanceAck = { sessionId: string; requestId: string; expiresAt: number;
 /**
  * One bridge per process. Pi subagents run as child sessions in the same process
  * and load every extension, so without this each subagent would connect as a
- * separate fake agent. The first (root) session claims the slot; only its owner
- * releases it, when that runtime shuts down.
+ * separate fake agent. Reserve the main session across a reload. Keep that ID
+ * separate from the runtime owner so older versions can still load on rollback.
  */
 const OWNER_KEY = Symbol.for("pi-team-console.bridge-owner");
+const RELOAD_OWNER_KEY = Symbol.for("pi-team-console.reload-owner");
 
 const WEB_COMMANDS = [
 	...createControlCommands({
@@ -157,6 +158,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	let applyingModel = false;
 	let reloadPending = false;
 	let reloadStart = false;
+	let chatDispatchUntil = 0;
+	let runningReload: "chat" | "maintenance" | undefined;
 	let maintenance: { request: ReloadAgent; current: () => boolean } | undefined;
 	let closingSession = false;
 	let releaseShutdown: (() => void) | undefined;
@@ -544,15 +547,22 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 
 	function claimRoot(): boolean {
 		const owner = Reflect.get(globalThis, OWNER_KEY);
-		if (owner === undefined || owner === self) {
-			Reflect.set(globalThis, OWNER_KEY, self);
-			return true;
-		}
-		return false;
+		if (owner !== undefined) return owner === self;
+		const reserved = Reflect.get(globalThis, RELOAD_OWNER_KEY);
+		if (reserved !== undefined && (!reloadStart || reserved !== sessionId)) return false;
+		Reflect.deleteProperty(globalThis, RELOAD_OWNER_KEY);
+		Reflect.set(globalThis, OWNER_KEY, self);
+		return true;
 	}
 
-	function releaseRoot(): void {
-		if (Reflect.get(globalThis, OWNER_KEY) === self) Reflect.deleteProperty(globalThis, OWNER_KEY);
+	function releaseRoot(reloading: boolean): void {
+		if (Reflect.get(globalThis, OWNER_KEY) !== self) return;
+		if (reloading && sessionId) {
+			// No free slot for a child to claim while Pi loads the replacement.
+			Reflect.set(globalThis, RELOAD_OWNER_KEY, sessionId);
+			if (runningReload === "chat") Reflect.set(globalThis, RELOAD_ACK_KEY, { sessionId, previousRuntime: self });
+		}
+		Reflect.deleteProperty(globalThis, OWNER_KEY);
 	}
 
 	function bridgeAllowed(ctx: AnyCtx): boolean {
@@ -632,7 +642,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			if (busy) return "turn";
 			if (closingSession || (checkLocal && sessionTransitionInProgress(sessionId))) return "session-change";
 			if (applyingModel) return "model-change";
-			if (reloadPending) return "another-reload";
+			// A dispatch can expire without a status event; check it locally, not in the hub's cached readiness.
+			if (reloadPending || (checkLocal && (runningReload || chatDispatchUntil > Date.now()))) return "another-reload";
 			if (subagents.size || queuedSubagents.size || activeWorkflows.size) return "subagents";
 			const pendingMessages = ctx.hasPendingMessages();
 			if (pendingMessages === true) return "queued-messages";
@@ -682,11 +693,13 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		}
 		const ack: MaintenanceAck = { sessionId: id, requestId, expiresAt: Date.now() + 30_000, previousRuntime: self };
 		Reflect.set(globalThis, MAINTENANCE_ACK_KEY, ack);
+		runningReload = "maintenance";
 		try { await ctx.reload(); }
 		catch {
 			if (Reflect.get(globalThis, MAINTENANCE_ACK_KEY) === ack) Reflect.deleteProperty(globalThis, MAINTENANCE_ACK_KEY);
 			if (offer.current()) sendReloadResult(requestId, "unavailable");
 		} finally {
+			runningReload = undefined;
 			if (maintenance === offer) maintenance = undefined;
 		}
 	}
@@ -768,8 +781,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		pushStatus();
 		pushAsks();
 		registerWebTools();
-		const ack = Reflect.get(globalThis, RELOAD_ACK_KEY) as { sessionId: string } | undefined;
-		if (ack && ack.sessionId === sessionId) {
+		const ack = Reflect.get(globalThis, RELOAD_ACK_KEY) as { sessionId: string; previousRuntime?: object } | undefined;
+		if (reloadStart && ack && ack.sessionId === sessionId && ack.previousRuntime !== self) {
 			Reflect.deleteProperty(globalThis, RELOAD_ACK_KEY);
 			client?.send({ type: "message", role: "note", text: "✅ Reloaded." });
 		}
@@ -962,6 +975,9 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 				return pi.getThinkingLevel();
 			},
 			requestReload: () => {
+				if (reloadPending) return "queued";
+				if (runningReload === "maintenance" || (maintenance && maintenance.request.expiresAt > Date.now())) throw new Error("a team reload is already in progress");
+				if (runningReload || chatDispatchUntil > Date.now()) return "now";
 				if (working() || piRejectsPrompts()) {
 					reloadPending = true;
 					deliverWhenReady();
@@ -992,21 +1008,28 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 
 	/** Only command handlers may call ctx.reload(), so dispatch the internal command. */
 	function dispatchReload(requestId?: string): void {
-		if (!requestId && sessionId) Reflect.set(globalThis, RELOAD_ACK_KEY, { sessionId });
-		pi.sendUserMessage(requestId ? `/web-reload ${requestId}` : "/web-reload", { expandPromptTemplates: true });
+		if (requestId) return pi.sendUserMessage(`/web-reload ${requestId}`, { expandPromptTemplates: true });
+		// Pi may defer dispatch until settled handlers finish, or reject it without
+		// calling our handler. Bound only that gap, never the actual reload.
+		chatDispatchUntil = Date.now() + 5000;
+		try { pi.sendUserMessage("/web-reload", { expandPromptTemplates: true }); }
+		catch (error) {
+			chatDispatchUntil = 0;
+			throw error;
+		}
 	}
 
 	pi.registerCommand("web-reload", {
 		description: "Reload Pi (used by the web UI's /reload)",
 		handler: async (args: string, ctx: AnyCtx) => {
+			if (runningReload || !isRoot || !sessionId || ctx.sessionManager.getSessionId() !== sessionId) return;
 			const requestId = args?.trim();
 			if (requestId) return runMaintenanceReload(requestId, ctx);
-			try {
-				await ctx.reload();
-			} catch (error) {
-				Reflect.deleteProperty(globalThis, RELOAD_ACK_KEY);
-				throw error;
-			}
+			if (!chatDispatchUntil || (maintenance && maintenance.request.expiresAt > Date.now())) return;
+			chatDispatchUntil = 0;
+			runningReload = "chat";
+			try { await ctx.reload(); }
+			finally { runningReload = undefined; }
 		},
 	});
 
@@ -1362,7 +1385,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		if (isRoot && bridgeAllowed(ctx) && existsSync(consolePaths(consoleDir()).config)) startBridge(ctx);
 	});
 
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (event) => {
 		releaseShutdown?.();
 		releaseShutdown = undefined;
 		clearTimeout(heldTimer);
@@ -1371,8 +1394,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			const count = held.splice(0).length;
 			client?.send({ type: "message", role: "note", text: `⚠️ The session ended before the agent received your last ${count === 1 ? "message" : `${count} messages`}. Please send ${count === 1 ? "it" : "them"} again.` });
 		}
+		releaseRoot(event?.reason === "reload");
 		stopBridge();
-		releaseRoot();
 		isRoot = false;
 		waitingForInput = false;
 		ctxRef = null;

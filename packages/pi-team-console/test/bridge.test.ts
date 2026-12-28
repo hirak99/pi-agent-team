@@ -193,7 +193,7 @@ function fakeCtx(cwd: string, abort: () => void = () => undefined) {
 		isIdle: () => true,
 		getContextUsage: (): { tokens: number | null; contextWindow: number; percent: number | null } => ({ tokens: 100, contextWindow: 1000, percent: 10 }),
 		abort,
-		reload: async () => undefined,
+		reload: async (): Promise<void> => undefined,
 		ui: {
 			setStatus: (key: string, value: string | undefined) => {
 				status[key] = value;
@@ -715,23 +715,102 @@ test("the model picker lists every usable model whatever the scope, with support
 	});
 });
 
-test("/reload dispatches the internal command, and the next runtime acknowledges after reconnecting", async () => {
-	await withExtension(async ({ browser, fake, ctx, fx }) => {
+test("/reload reserves the main session across child startup and acknowledges only the replacement", async () => {
+	await withExtension(async ({ browser, fake, ctx, cwd }) => {
 		browser.send({ type: "send", agentKey: KEY, text: "/reload" });
 		await fake.waitSent(1);
 		assert.deepEqual(fake.sent[0], { text: "/web-reload", options: { expandPromptTemplates: true } });
-
-		// Simulate Pi replacing the runtime: shutdown(reload) then a fresh extension instance.
-		await fake.fire("session_shutdown", { reason: "reload" }, ctx);
-		await browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === false);
+		const child = fakePi();
+		const childCtx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => KEY2 } };
 		const next = fakePi();
-		piTeamConsole(next.pi);
-		await next.fire("session_start", { reason: "reload" }, ctx);
-		await browser.waitFor(messageWith("✅ Reloaded."));
-		const agents = await browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === true);
-		assert.ok(agents);
-		await next.fire("session_shutdown", { reason: "quit" }, ctx);
-		void fx;
+		ctx.reload = async () => {
+			const offline = browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === false);
+			await fake.fire("session_shutdown", { reason: "reload" }, ctx);
+			await offline;
+			piTeamConsole(child.pi);
+			await child.fire("session_start", { reason: "startup" }, childCtx);
+			let warning = "";
+			await child.commands.get("web")!.handler("start", { ...childCtx, ui: { notify: (s: string) => { warning = s; } } });
+			assert.match(warning, /not the main session/);
+			piTeamConsole(next.pi);
+			await next.fire("session_start", { reason: "reload" }, ctx);
+		};
+		try {
+			await fake.commands.get("web-reload")!.handler("", ctx);
+			await browser.waitFor(messageWith("✅ Reloaded."));
+			await child.fire("session_shutdown", { reason: "quit" }, childCtx);
+			browser.send({ type: "send", agentKey: KEY, text: "/help" });
+			await browser.waitFor(noteLike(/\/compact/));
+			assert.equal(browser.messages.filter(messageWith("✅ Reloaded.")).length, 1);
+			assert.equal(child.tools.size, 0);
+		} finally {
+			await next.fire("session_shutdown", { reason: "quit" }, ctx);
+		}
+	});
+});
+
+test("terminal reload reserves the root for its own session only; switching sessions releases it", async () => {
+	await withExtension(async ({ browser, fake, ctx, cwd }) => {
+		const otherCtx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => KEY2 } };
+		const start = async (context: typeof ctx, reason: string) => {
+			const other = fakePi();
+			piTeamConsole(other.pi);
+			await other.fire("session_start", { reason }, context);
+			return other;
+		};
+		const offline = browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === false);
+		await fake.fire("session_shutdown", { reason: "reload" }, ctx);
+		await offline;
+		const child = await start(otherCtx, "reload");
+		await child.fire("session_shutdown", { reason: "quit" }, otherCtx);
+		const online = browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === true);
+		const next = await start(ctx, "reload");
+		await online;
+		assert.ok(!browser.messages.some(messageWith("✅ Reloaded.")));
+		assert.ok(!browser.messages.some((m) => agentsMsg(m) && agentOf(m, KEY2)?.connected));
+		await next.fire("session_shutdown", { reason: "resume" }, ctx);
+		const switched = browser.next((m) => agentsMsg(m) && agentOf(m, KEY2)?.connected === true);
+		const resumed = await start(otherCtx, "resume");
+		try { await switched; } finally { await resumed.fire("session_shutdown", { reason: "quit" }, otherCtx); }
+	});
+});
+
+test("chat reloads coalesce before and during execution; a refused reload can be retried", async () => {
+	await withExtension(async ({ browser, fake, ctx }) => {
+		const request = async () => {
+			const reply = browser.next(noteLike(/Reloading/));
+			browser.send({ type: "send", agentKey: KEY, text: "/reload" });
+			await reply;
+		};
+		await request();
+		await request();
+		assert.equal(fake.sent.length, 1);
+		const run = () => fake.commands.get("web-reload")!.handler("", ctx);
+		let calls = 0;
+		let finish!: () => void;
+		ctx.reload = () => new Promise<void>((resolve) => { calls++; finish = resolve; });
+		const first = run();
+		await request();
+		await run();
+		assert.equal(calls, 1);
+		assert.equal(fake.sent.length, 1);
+		finish(); // Pi can decline a reload without shutting down or throwing.
+		await first;
+		await request();
+		assert.equal(fake.sent.length, 2);
+		ctx.reload = async () => { throw new Error("busy"); };
+		await assert.rejects(async () => { await run(); }, /busy/);
+		await request();
+		assert.equal(fake.sent.length, 3);
+		// Reconnecting the same runtime is not evidence of a completed reload.
+		const web = fake.commands.get("web")!;
+		const offline = browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === false);
+		await web.handler("stop", ctx);
+		await offline;
+		const online = browser.next((m) => agentsMsg(m) && agentOf(m)?.connected === true);
+		await web.handler("start", ctx);
+		await online;
+		assert.equal(browser.messages.some(messageWith("✅ Reloaded.")), false);
 	});
 });
 
@@ -1215,6 +1294,7 @@ test("messages sent during /compact are held, then delivered in order once Pi ac
 			assert.deepEqual(fake.sent.slice(before), [`one ${end}`, `two ${end}`].map((text) => ({ text: `[Arnab (id: arnab)]: ${text}`, options: { deliverAs: "steer" } })));
 			await fake.fire("agent_settled", {}, ctx);
 			assert.equal(fake.sent.at(-1)?.text, "/web-reload");
+			await fake.commands.get("web-reload")!.handler("", ctx);
 		}
 	});
 });

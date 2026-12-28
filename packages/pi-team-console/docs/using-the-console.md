@@ -302,6 +302,11 @@ turn), `/compact-at [250k|off|default|global 250k]` (only for agents with `pi-co
 commands. Paths such as `/home/me/x` are ordinary text. Discord keeps its `!`
 commands.
 
+Overlapping `/reload` requests in chat trigger one reload. The main session
+keeps its place in the Console even if a subagent starts during the reload.
+`✅ Reloaded.` means the replacement bridge connected, not just that Pi
+received the command.
+
 `/model list [filter]` refreshes the selected agent’s model catalog before
 listing it. If the refresh fails or times out, the reply warns that the results
 may be cached. `/model <name>` retries a missing model once after refreshing;
