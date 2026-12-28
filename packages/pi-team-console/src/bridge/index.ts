@@ -16,6 +16,7 @@ import { teamRegistrySource } from "../hub/registry.ts";
 import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
 import { STATUS_ITEMS_MAX } from "../protocol.ts";
 import { lookupToolOutput } from "../tool-output.ts";
+import { taskChip } from "../task-chip.ts";
 import { MAX_MODEL_OPTIONS, parseModelPreset } from "../model-picker.ts";
 import { allowsModelSwitch, isModelSwitchList, webModelArgs } from "../model-switch.ts";
 import permissionAdapter from "../ask/permission-adapter.ts";
@@ -721,10 +722,10 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 			// Child Pi processes can inherit the environment; only the launch ID qualifies.
 			...(interactive && process.env.PI_TEAM_CONSOLE_SCRATCH_ID === sessionId ? { scratch: true } : {}),
 			onPrompt: (prompt) => handlePrompt(prompt),
-			onToolOutput: (callId, name) => {
+			onToolOutput: (callId, name, taskInputs) => {
 				const session = ctxRef?.sessionManager;
 				if (!sessionId || closingSession || sessionTransitionInProgress(sessionId) || session?.getSessionId() !== sessionId) return;
-				return lookupToolOutput(session.getBranch(), callId, name);
+				return lookupToolOutput(session.getBranch(), callId, name, taskInputs);
 			},
 			onAskAnswer: ({ id, choice, reason, name }) => {
 				// Already closed, for example in the terminal: show the browser what is still open.
@@ -1222,8 +1223,10 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		activity = null;
 		pushStatus();
 		if (typeof event.toolCallId === "string") {
+			const task = !event.isError && taskChip(event.toolName, event.result?.details);
 			client.send({
 				type: "toolEnd",
+				...(task ? { task } : {}),
 				toolCallId: event.toolCallId,
 				isError: event.isError === true,
 				...(typeof event.durationMs === "number" ? { durationMs: event.durationMs } : {}),

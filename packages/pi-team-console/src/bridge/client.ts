@@ -22,7 +22,7 @@ export interface BridgeClientOptions {
 	scratch?: true;
 	tmux?: TmuxHint;
 	onPrompt: (prompt: PromptFromWeb) => void;
-	onToolOutput?: (callId: string, name: string) => ToolOutput | undefined;
+	onToolOutput?: (callId: string, name: string, taskInputs: boolean) => ToolOutput | undefined;
 	onAskAnswer?: (answer: Extract<HubToBridge, { type: "askAnswer" }>) => void;
 	onModelRequest?: (request: ModelRequest) => void;
 	onSessionClose?: (requestId: string, expiresAt: number, current: () => boolean, quit: boolean) => void;
@@ -177,7 +177,7 @@ export class BridgeClient {
 				if (this.ws !== ws || !this.ready || ws.readyState !== WebSocket.OPEN || !this.options.onToolOutput) return;
 				let output: ToolOutput | undefined;
 				try {
-					output = this.options.onToolOutput(message.callId, message.name);
+					output = this.options.onToolOutput(message.callId, message.name, message.taskInputs === true);
 				} catch {
 					// A disposed session or unsupported result is unavailable, not a bridge failure.
 				}

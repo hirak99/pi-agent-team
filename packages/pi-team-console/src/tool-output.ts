@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import type { ToolOutput } from "./protocol.ts";
 import { scrubSecrets } from "./hub/scrub.ts";
+import { taskMutation, taskPanel, taskTool } from "./task-chip.ts";
 
 const MAX_BYTES = 50 * 1024;
 const MAX_LINES = 2000;
@@ -31,6 +32,7 @@ export function cleanToolOutput(raw: unknown, name: string): ToolOutput | undefi
 		text,
 		...(name === "edit" && raw.diff === true ? { diff: true } : {}),
 		...(name === "write" && raw.written === true ? { written: true } : {}),
+		...(taskTool(name) && raw.task === true ? { task: true } : {}),
 		...(cut || raw.truncated === true ? { truncated: true } : {}),
 		...(raw.piTruncated === true ? { piTruncated: true } : {}),
 		...(raw.imagesOmitted === true ? { imagesOmitted: true } : {}),
@@ -38,18 +40,18 @@ export function cleanToolOutput(raw: unknown, name: string): ToolOutput | undefi
 }
 
 /** Search only the current Pi branch, including pre-compaction results. Never read a file named in output. */
-export function lookupToolOutput(branch: readonly unknown[], callId: string, name: string): ToolOutput | undefined {
+export function lookupToolOutput(branch: readonly unknown[], callId: string, name: string, taskInputs = false): ToolOutput | undefined {
 	let match: Record<string, unknown> | undefined;
-	// A write result is just a receipt. null means a malformed or ambiguous input: use the receipt instead.
-	let written: string | null | undefined;
+	const needsInput = name === "write" || (taskInputs && taskMutation(name));
+	// null means a malformed or ambiguous input: use the receipt instead.
+	let args: Record<string, unknown> | null | undefined;
 	for (const entry of branch) {
 		if (!record(entry) || entry.type !== "message" || !record(entry.message)) continue;
 		const message = entry.message;
-		if (name === "write" && message.role === "assistant" && Array.isArray(message.content)) {
+		if (needsInput && message.role === "assistant" && Array.isArray(message.content)) {
 			for (const call of message.content) {
 				if (call?.type !== "toolCall" || call.id !== callId) continue;
-				written = !match && written === undefined && call.name === "write" && typeof call.arguments?.content === "string"
-					? call.arguments.content : null;
+				args = !match && args === undefined && call.name === name && record(call.arguments) ? call.arguments : null;
 			}
 		}
 		if (message.role !== "toolResult" || message.toolCallId !== callId) continue;
@@ -57,7 +59,7 @@ export function lookupToolOutput(branch: readonly unknown[], callId: string, nam
 		match = message;
 	}
 	if (!match) return undefined;
-	if (match.isError === false && typeof written === "string") return cleanToolOutput({ written: true, text: written }, name);
+	if (name === "write" && match.isError === false && typeof args?.content === "string") return cleanToolOutput({ written: true, text: args.content }, name);
 	const details = record(match.details) ? match.details : undefined;
 	if (name === "edit" && !match.isError && typeof details?.diff === "string" && details.diff) {
 		return cleanToolOutput({ diff: true, text: details.diff }, name);
@@ -78,5 +80,9 @@ export function lookupToolOutput(branch: readonly unknown[], callId: string, nam
 	}
 	const text = (tail ? parts.reverse() : parts).join("\n");
 	const piTruncated = record(details?.truncation) && details.truncation.truncated === true;
+	if (taskTool(name) && match.isError === false && remaining >= 0 && !imagesOmitted && !piTruncated) {
+		const panel = taskPanel(name, args ?? undefined, details, text);
+		if (panel) return cleanToolOutput({ text: panel, task: true }, name);
+	}
 	return cleanToolOutput({ text, truncated: remaining < 0, imagesOmitted, piTruncated }, name);
 }

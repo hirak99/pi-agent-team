@@ -58,9 +58,18 @@ export interface ToolOutput {
 	text: string;
 	diff?: true;
 	written?: true;
+	task?: true;
 	truncated?: true;
 	piTruncated?: true;
 	imagesOmitted?: true;
+}
+
+/** Small, non-body completion metadata. Descriptions and results never go on the chip. */
+export interface TaskChip {
+	id?: number;
+	subject?: string;
+	status?: string;
+	count?: number;
 }
 
 /** What the console records about a tool call. Never the output. */
@@ -453,7 +462,7 @@ export type BridgeToHub =
 	| { type: "tool"; label: string; toolCallId?: string; toolName?: string; detail?: string }
 	| { type: "toolModels"; toolCallId: string; models: string[] }
 	| { type: "toolOutputResult"; requestId: string; output?: ToolOutput }
-	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
+	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; task?: TaskChip; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
 	/** Every open question, whenever one opens or closes and on each connection. */
@@ -480,7 +489,7 @@ export interface PromptFromWeb {
 }
 
 export type HubToBridge =
-	| { type: "toolOutput"; requestId: string; callId: string; name: string }
+	| { type: "toolOutput"; requestId: string; callId: string; name: string; taskInputs?: true }
 	| ModelRequest
 	| ReloadAgent
 	/** `quit`: interrupt and shut down, without the idle and unregistered checks of a close. */

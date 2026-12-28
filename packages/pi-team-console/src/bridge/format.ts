@@ -27,6 +27,10 @@ export function toolLabel(toolName: string, args: unknown): string {
 			return `🔎 finding files${path ? ` in${path}` : ""}`;
 		case "ls":
 			return `📁 listing${path}`;
+		case "TaskCreate": return "📋 Create task";
+		case "TaskUpdate": return "📋 Update task";
+		case "TaskGet": return "📋 Get task";
+		case "TaskList": return "📋 List tasks";
 		case "team_send_message":
 			return "📨 team message";
 		case "team_reply":

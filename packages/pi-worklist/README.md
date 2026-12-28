@@ -49,6 +49,12 @@ open tasks you created, including delegated ones, use
   the open list. Set `history: true` to see transitions. Use `TaskList` with
   `status: "completed"`, `"cancelled"`, or `"all"` to search older work.
 
+Pi saves a task snapshot in the tool details when you create a task or update one you own. It records the
+subject, status, assignee and prerequisites at that moment. An update can also
+include the previous status and the existing description if it wasn't in the
+call. The text sent to the model is still just the receipt. Changing another
+agent's assignment or prerequisites doesn't copy their brief into your session.
+
 Assignments, outcomes and dependency changes can notify an agent and wake an
 idle session. An assignment notice includes the task's description when it is
 at most 4,000 characters; a longer one is named with its length and a pointer

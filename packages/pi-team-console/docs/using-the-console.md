@@ -212,8 +212,12 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   with removed lines in red and added lines in green. For a successful `write`,
   **Written content** shows what the agent supplied at the time, even if the file
   has since changed. If the input is missing, you see Pi's confirmation instead.
-  Team messages, jobs and watches
-  can also appear as [notification notes](configuration.md#notification-text).
+  **Worklist** chips show what happened, for example `📋 Completed #42 · Compare checkpoints`.
+  Open a chip to see the recorded description, status change, assignee,
+  prerequisites and result when available. `TaskGet` includes the history if
+  requested, and `TaskList` shows the page returned at the time. Older calls
+  may have fewer details. For the current task, use the **Tasks** page.
+  Team messages, jobs and watches can also appear as [notification notes](configuration.md#notification-text).
   The agent sees messages from people as `[Name (id: user-id)]: …`.
 - Long messages fold (> ~14 lines) unless they are flagged, highlighted,
   yours, or images.

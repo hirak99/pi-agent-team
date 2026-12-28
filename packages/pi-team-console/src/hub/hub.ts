@@ -55,6 +55,7 @@ import { browserTarget } from "./mount.ts";
 import { GOOGLE_FLOW_SECONDS, GoogleBindings, GoogleOAuth } from "./google-oauth.ts";
 import { scrubSecrets } from "./scrub.ts";
 import { cleanToolOutput } from "../tool-output.ts";
+import { taskLabel, taskMutation } from "../task-chip.ts";
 import { validSearch } from "./chat-search.ts";
 import { LIST_LIMIT_MAX, STATS_RANGES, TASK_FILTERS, WorklistUnavailable, WorklistView, parseSearch, worklistDatabasePath } from "./worklist-view.ts";
 import { timeZoneOk } from "./worklist-stats.ts";
@@ -181,7 +182,7 @@ interface BrowserConn {
 	sessionRequests: Set<string>;
 	search?: AbortController;
 	/** One open chip per tab; no output is retained. The bridge only sees the hub-generated id. */
-	outputRequest?: { id: string; bridge: WebSocket; expires: number; requestId: string; messageId: string; name: string };
+	outputRequest?: { id: string; bridge: WebSocket; expires: number; requestId: string; messageId: string; name: string; taskInputs: boolean };
 }
 
 interface PendingSessionClose {
@@ -1814,7 +1815,8 @@ export class Hub {
 					if (!pending || pending.id !== message.requestId || pending.bridge !== ws) continue;
 					delete browser.outputRequest;
 					if (pending.expires < Date.now() || this.outputBridge(browser, key) !== ws) return undefined;
-					const output = cleanToolOutput(message.output, pending.name);
+					let output = cleanToolOutput(message.output, pending.name);
+					if (output?.task && taskMutation(pending.name) && !(pending.taskInputs && this.options.config.toolDetails)) output = undefined;
 					this.send(browser.ws, {
 						type: "toolOutputResult", agentKey: key, messageId: pending.messageId,
 						requestId: pending.requestId, ...(output ? { output } : {}),
@@ -1840,12 +1842,16 @@ export class Hub {
 				const duration = typeof message.durationMs === "number" && Number.isFinite(message.durationMs) && message.durationMs >= 0 ? Math.round(Math.min(message.durationMs, 86_400_000)) : undefined;
 				const state = message.isError === true ? "error" : "ok";
 				const recipient = typeof message.target === "string" ? this.teamNames().get(message.target.toLowerCase()) : undefined;
-				await this.updateTool(key, message.toolCallId, (tool) => ({
-					state,
-					...(duration !== undefined ? { durationMs: duration } : {}),
-					// A reply now knows who it went to: the chip names them and the panel starts with them.
-					...(recipient && tool.name === "team_reply" ? { label: `📨 → ${recipient}`, detail: `to: ${recipient} (${(message.target as string).toLowerCase().slice(0, 8)})${tool.detail ? `\n${tool.detail}` : ""}` } : {}),
-				}));
+				await this.updateTool(key, message.toolCallId, (tool) => {
+					const label = state === "ok" && this.options.config.toolDetails && message.task ? taskLabel(tool.name, message.task) : undefined;
+					return {
+						state,
+						...(label ? { label: cleanToolOutput({ text: label }, tool.name)?.text ?? "📋 Task" } : {}),
+						...(duration !== undefined ? { durationMs: duration } : {}),
+						// A reply now knows who it went to: the chip names them and the panel starts with them.
+						...(recipient && tool.name === "team_reply" ? { label: `📨 → ${recipient}`, detail: `to: ${recipient} (${(message.target as string).toLowerCase().slice(0, 8)})${tool.detail ? `\n${tool.detail}` : ""}` } : {}),
+					};
+				});
 				return undefined;
 			}
 			case "listUsers": {
@@ -2344,8 +2350,9 @@ export class Hub {
 			return;
 		}
 		const id = randomUUID();
-		browser.outputRequest = { id, bridge, requestId, messageId, name: tool.name, expires: Date.now() + 8000 };
-		this.send(bridge, { type: "toolOutput", requestId: id, callId: tool.callId, name: tool.name });
+		const taskInputs = taskMutation(tool.name) && this.options.config.toolDetails && Boolean(tool.detail);
+		browser.outputRequest = { id, bridge, requestId, messageId, name: tool.name, taskInputs, expires: Date.now() + 8000 };
+		this.send(bridge, { type: "toolOutput", requestId: id, callId: tool.callId, name: tool.name, ...(taskInputs ? { taskInputs: true } : {}) });
 	}
 
 	// ── Pi terminals ─────────────────────────────────────────────────────────

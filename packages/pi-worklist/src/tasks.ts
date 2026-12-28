@@ -77,9 +77,23 @@ export class ChangeSet {
 		this.db.prepare("INSERT INTO events(task,at,actor,actor_session,actor_name,kind,data) VALUES(?,?,?,?,?,?,?)")
 			.run(id, this.now, this.actor.key, this.actor.session, this.actor.name, kind, JSON.stringify(data));
 	}
-	private finish(id: number): Change {
+	private finish(current: Row, owner: Owner, previous?: Row, suppliedDescription?: string): Change {
+		const { id, status, subject, description } = current;
 		const count = this.notices.queue(this.db, this.now);
-		return count ? { id, notificationsQueued: count } : { id };
+		const change: Change = count ? { id, notificationsQueued: count } : { id };
+		// A third party can change a dependency or assignment. Don't copy someone
+		// else's brief into that session. The original arguments are already in Pi.
+		if (previous && previous.assignee !== this.actor.key) return change;
+		const blockedBy = dependencies(this.db, id);
+		const bound = (text: string) => text.length > 51200 ? `${text.slice(0, 51200)}…` : text;
+		change.taskSnapshot = {
+			subject: bound(subject), status,
+			assignee: owner.key === this.actor.key ? "self" : owner.name ?? "Team agent",
+			...(previous && status !== previous.status ? { previousStatus: previous.status } : {}),
+			...(previous && description && suppliedDescription === undefined ? { description: bound(description) } : {}),
+			...(blockedBy.length ? { blockedBy } : {}),
+		};
+		return change;
 	}
 	create(options: CreateOptions): Change {
 		const assignee = destination(options.assignee, this.actor, this.peers);
@@ -95,7 +109,7 @@ export class ChangeSet {
 		if (added.length) this.notices.dependencies(current, added.map((other) => task(this.db, other)), [], blockers, false);
 		if (blockers.length) this.record(id, "blocked", { unresolvedBlockers: blockers });
 		else if (added.length && current.assignee !== this.actor.key) this.notices.ready(current);
-		return this.finish(id);
+		return this.finish(current, assignee);
 	}
 	update(options: UpdateOptions): Change {
 		const id = options.taskId;
@@ -133,8 +147,9 @@ export class ChangeSet {
 			this.db.prepare("UPDATE tasks SET subject = ?, description = ? WHERE id = ?").run(newSubject, description, id);
 			this.record(id, "edited", { subject: newSubject, descriptionChanged: description !== previous.description });
 		}
+		let owner = this.actor;
 		if (options.assignee !== undefined) {
-			const owner = destination(options.assignee, this.actor, this.peers);
+			owner = destination(options.assignee, this.actor, this.peers);
 			if (owner.key !== previous.assignee) {
 				this.db.prepare("UPDATE tasks SET assignee = ?, assignee_session = ? WHERE id = ?").run(owner.key, owner.session, id);
 				this.record(id, "assigned", { assigneeKey: owner.key, assigneeName: owner.name, assigneeSession: owner.session });
@@ -160,7 +175,7 @@ export class ChangeSet {
 			}
 		}
 		if (changing && (closing || reopening)) this.propagate(current, previous.status);
-		return this.finish(id);
+		return this.finish(current, owner, previous, options.description);
 	}
 	private propagate(prerequisite: Row, previous: Status): void {
 		for (const id of dependents(this.db, prerequisite.id)) {

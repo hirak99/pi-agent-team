@@ -176,10 +176,29 @@ test("prerequisite notices name registered agents and skip the one who made the 
 	assert.doesNotMatch(JSON.stringify(await b.get(2, true)), /secret-/);
 });
 
+test("change receipts preserve the owner's brief and transition, not a later edit or another owner's data", async (t) => {
+	const { session } = fixture(t);
+	const a = session("private-a"), b = session("private-b");
+	await a.create({ subject: "Prepare notes", description: "Original brief" });
+	await b.create({ subject: "Review" });
+	const other = await b.update({ taskId: 1, addBlockedBy: [2] });
+	assert.equal(other.taskSnapshot, undefined);
+	const started = await a.update({ taskId: 1, status: "in_progress" });
+	const edited = await a.update({ taskId: 1, description: "Later brief" });
+	assert.equal(edited.taskSnapshot?.description, undefined, "Pi already saves the input");
+	assert.deepEqual(started.taskSnapshot, {
+		subject: "Prepare notes", status: "in_progress", previousStatus: "pending", assignee: "self",
+		description: "Original brief", blockedBy: [2],
+	});
+	const closed = await a.update({ taskId: 1, status: "completed", result: "Done" });
+	assert.equal(closed.taskSnapshot?.description, "Later brief");
+	assert.equal(closed.taskSnapshot?.previousStatus, "in_progress");
+});
+
 test("standalone default lists and Console snapshots are personal/open; closed history survives reopen and resume", async (t) => {
 	const { session } = fixture(t);
 	const alice = session("private-a"), bob = session("private-b");
-	assert.deepEqual(await alice.create({ subject: "First" }), { id: 1 });
+	assert.deepEqual(await alice.create({ subject: "First" }), { id: 1, taskSnapshot: { subject: "First", status: "pending", assignee: "self" } });
 	await bob.create({ subject: "Second" });
 	await alice.create({ subject: "Third" });
 	await alice.update({ taskId: 1, status: "in_progress" });

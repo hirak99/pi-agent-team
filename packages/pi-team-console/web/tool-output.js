@@ -30,6 +30,9 @@ export function createToolOutput(send, redraw) {
 		else if (!output.text && !output.imagesOmitted) current.note = output.written ? "Empty file." : "No text output.";
 		redraw();
 	}
+	function replacesDetail(chip) {
+		return current?.messageId === chip.id && current.output?.task && chip.tool.name !== "TaskList";
+	}
 	function html(chip, esc) {
 		if (!current || current.messageId !== chip.id) return "";
 		const { output, note } = current;
@@ -45,7 +48,8 @@ export function createToolOutput(send, redraw) {
 		}
 		const notes = [note, output?.imagesOmitted && "Images omitted.", output?.piTruncated && "Pi truncated the result.",
 			output?.truncated && `Console limit: showing the ${chip.tool.name === "bash" ? "end" : "start"} only (50 KiB or 2,000 lines).`];
-		return `<div class="output-label">${title}</div>` + body + notes.filter(Boolean).map((s) => `<div class="output-note">${s}</div>`).join("");
+		const heading = replacesDetail(chip) ? "" : `<div class="output-label">${title}</div>`;
+		return heading + body + notes.filter(Boolean).map((s) => `<div class="output-note">${s}</div>`).join("");
 	}
-	return { sync, receive, html, clear };
+	return { sync, receive, html, replacesDetail, clear };
 }

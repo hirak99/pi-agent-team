@@ -349,6 +349,14 @@ its recipient from the tool result when it finishes, so its chip starts as
 at all, set `"toolDetails": false`; chips then still show their state. Chips
 recorded before this existed stay plain.
 
+With `toolDetails` on, new Worklist chips can include a task number, action,
+short subject or list count. These labels are part of chat history, visible to
+anyone who can read that chat. Reading or listing tasks doesn't copy their
+subjects into the label. `TaskCreate` and `TaskUpdate` can show the full brief
+in the on-demand panel below only if arguments were recorded and both settings
+are on. Worklist and the Console bridge both need an idle `/reload` to record
+new task snapshots. The panel uses Pi's record, never a lookup of today's task.
+
 ### Tool outputs (off by default)
 
 To show results under the arguments when a person opens a chip, set

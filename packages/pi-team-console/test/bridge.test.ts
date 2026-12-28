@@ -442,6 +442,30 @@ test("a blocking UI prompt is re-advertised on reconnect and never appears offli
 	});
 });
 
+test("task completion sends a scrubbed label; the brief and transition are fetched only on opening the chip", async () => {
+	await withExtension(async ({ browser, fake, ctx, fx }) => {
+		const call = { toolName: "TaskUpdate", toolCallId: "sample-update" };
+		const args = { taskId: 12, status: "completed", result: "Checks passed" };
+		const details = { id: 12, taskSnapshot: { subject: "Verify API_KEY=hidden", description: "Original brief", assignee: "self", status: "completed", previousStatus: "in_progress" } };
+		const result = { details, content: [{ type: "text", text: "Updated T#12." }] };
+		Object.assign(ctx.sessionManager, { getBranch: () => [
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", name: call.toolName, id: call.toolCallId, arguments: args }] } },
+			{ type: "message", message: { role: "toolResult", ...call, ...result, isError: false } },
+		] });
+		await fake.fire("tool_execution_start", { ...call, args }, ctx);
+		await fake.fire("tool_execution_end", { ...call, result, isError: false }, ctx);
+		const finished = await browser.waitFor(m => m.type === "toolUpdate");
+		assert.ok(finished.type === "toolUpdate");
+		assert.equal(finished.tool.label, "📋 Completed #12 · Verify API_KEY=***");
+		assert.doesNotMatch(JSON.stringify(browser.messages), /Original brief|API_KEY=hidden/);
+		browser.send({ type: "toolOutput", agentKey: KEY, messageId: finished.messageId, requestId: "inspect" });
+		const answer = await browser.waitFor(m => m.type === "toolOutputResult");
+		assert.ok(answer.type === "toolOutputResult" && answer.output?.task);
+		assert.match(answer.output.text, /Status: In progress → Completed\nAssignee: Self\n\nDescription\nOriginal brief\n\nResult\nChecks passed/);
+		assert.doesNotMatch(JSON.stringify(await fx.hub.store.tail(KEY)), /Original brief|API_KEY=hidden/);
+	}, undefined, { toolOutputs: true });
+});
+
 test("results are read only when a chip opens, from the current session, never from the running tool event", async () => {
 	await withExtension(async ({ browser, fake, ctx, fx }) => {
 		let reads = 0;

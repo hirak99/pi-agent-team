@@ -198,10 +198,11 @@ function toggleTool(chip) {
 function toolDetailHtml(m) {
 	const t = m.tool;
 	const models = t.subagentModels ?? [];
+	const showArgs = !toolOutput.replacesDetail(m) || (store.searchHit?.messageId === m.id && store.searchHit.field === "detail");
 	return (
 		`<div class="tdetail"><div class="thead"><b>${esc(t.label ?? m.text)}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
-		(t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
+		(!showArgs ? "" : t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
 		toolOutput.html(m, esc) +
 		"</div>"
 	);

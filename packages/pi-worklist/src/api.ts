@@ -56,6 +56,15 @@ export interface TaskDetail extends TaskSummary {
 export interface Change {
 	id: number;
 	notificationsQueued?: number;
+	/** Transaction-time context in Pi's tool details, not in the model's receipt. */
+	taskSnapshot?: {
+		subject: string;
+		status: Status;
+		previousStatus?: Status;
+		assignee: string;
+		description?: string;
+		blockedBy?: number[];
+	};
 }
 export interface Worklist {
 	create(options: CreateOptions): Promise<Change>;
