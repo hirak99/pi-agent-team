@@ -165,6 +165,48 @@ test("identity is restored on reload and resume but does not follow a stale inst
 	assert.deepEqual(await f.resolve(OTHER_SESSION), { self: null, agents: [] }, "registry session ID alone does not establish a binding");
 });
 
+test("corrupt inbox pairs on resume and reload do not poison the Worklist identity or healthy inbox reads", async (t) => {
+	const f = await fixture(t);
+	const log = t.mock.method(console, "error", () => undefined);
+	const self = await f.registerPeer("Recipient", SESSION);
+	const peer = await f.registerPeer("Sender");
+	const entries = [{ type: "custom", customType: ENTRY, data: { agent_id: self.agent_id } }];
+	const send = (body: string) => f.store.sendDirect({ from: peer.agent_id, to: self.agent_id, body, delivery: "reference" });
+	const damaged = await send("broken");
+	await writeFile(damaged.path, "");
+	await writeFile(`${damaged.path}.read.json`, "");
+	const healthy = await send("healthy");
+	for (const reason of ["resume", "reload"]) {
+		const pi = f.startable(SESSION, entries);
+		await pi.start(reason);
+		assert.deepEqual((await f.resolve(SESSION))?.self, identity(self.agent_id, "Recipient"));
+		const result = await pi.tool("team_read_messages", {}) as { messages: { id: string; read_at: string }[]; warnings: string[] };
+		assert.equal(result.messages.length, 1);
+		assert.equal(result.messages[0]?.id, healthy.metadata.id);
+		assert.ok(result.messages[0]?.read_at);
+		assert.match(result.warnings[0]!, /Skipped 1/);
+		await assert.rejects(pi.tool("team_read_messages", { message_id: damaged.metadata.id }), /unreadable message/);
+		await pi.shutdown(reason === "resume" ? "reload" : "quit");
+	}
+	assert.ok(log.mock.calls.some((call) => String(call.arguments[0]).includes("Skipped 1")));
+});
+
+test("even a failed watcher startup does not demote a registered agent or reject Worklist lookups", async (t) => {
+	const f = await fixture(t);
+	const log = t.mock.method(console, "error", () => undefined);
+	await mkdir(f.store.root, { recursive: true });
+	await writeFile(join(f.store.root, "inboxes"), "not a directory", { flag: "wx" });
+	const first = f.startable();
+	await first.start("startup");
+	const { agent_id: id } = await first.tool("team_register", { name: "Owner", duties: "Test" }) as { agent_id: string };
+	assert.deepEqual((await f.changes.at(-1)?.result)?.self, identity(id, "Owner"));
+	await first.shutdown("quit");
+	const next = f.startable(SESSION, first.entries);
+	await next.start("resume");
+	assert.deepEqual((await f.resolve(SESSION))?.self, identity(id, "Owner"));
+	assert.ok(log.mock.calls.some((call) => String(call.arguments[0]).includes("Automatic delivery")));
+});
+
 test("registry failures reject the response rather than masquerading as missing identities", async (t) => {
 	const f = await fixture(t);
 	const corrupt = await f.registerPeer("Corrupt");

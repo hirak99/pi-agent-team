@@ -32,6 +32,22 @@ provides:
   empties Pi's queue; messages still waiting there are saved to the session
   without starting a turn, and the agent reads them on its next one.
 
+## Durability and recovery
+
+Before reporting a successful send or receipt, the store syncs the file, publishes
+it atomically, then syncs the containing directory. Concurrent readers keep the
+first receipt. This requires a filesystem that supports directory sync and hard
+links. If the last sync fails, the file may already be visible. Check the inbox
+before resending; a new send creates a new ID.
+
+A missing receipt means unread. A damaged or mismatched receipt means **unknown**:
+the store will neither claim a read nor automatically replay that message. Inbox
+scans skip a damaged pair, leave the files in place, and report the count and up
+to three examples through `ReadMessageOptions.onIssue` (stderr by default).
+`InboxDelivery` forwards this warning to its error handler. A targeted read,
+receipt write or status check for that record fails. A directory-level failure
+still fails the scan; it is not an empty inbox.
+
 ## Development
 
 ```bash

@@ -1,8 +1,7 @@
 import { watch, type FSWatcher } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import type { MessageStore } from "./store.ts";
+import { ensureDirectory, type MessageStore } from "./store.ts";
 import type { Message } from "./types.ts";
 
 export type NativeMessageSender<Sender extends SenderIdentity = SenderIdentity> = (
@@ -47,7 +46,7 @@ export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {
 		store: Pick<MessageStore, "root" | "readInbox">,
 		hooks: DeliveryHooks<Sender>,
 		sendPrompt: NativeMessageSender<Sender>,
-		onError: (error: Error) => void = () => undefined,
+		onError: (error: Error) => void = (error) => console.error(`[pi-durable-inbox] ${error.message}`),
 	) {
 		this.store = store;
 		this.hooks = hooks;
@@ -61,10 +60,13 @@ export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {
 		const generation = ++this.generation;
 		this.recipient = recipient;
 		const directory = join(this.store.root, "inboxes", recipient);
-		await mkdir(directory, { recursive: true, mode: 0o700 });
+		await ensureDirectory(directory);
 		this.watcher = watch(directory, { persistent: false }, (_eventType, filename) => {
-			if (filename?.endsWith(".md")) this.enqueue(basename(filename, ".md"), generation);
-			else void this.scan(generation).catch((error: Error) => this.onError(error));
+			// A receipt or temp file must not trigger another full scan (and
+			// another warning for every damaged entry) on every write.
+			if (!filename) void this.scan(generation).catch((error: Error) => this.onError(error));
+			else if (filename.endsWith(".md")) this.enqueue(basename(filename, ".md"), generation);
+			else if (filename.endsWith(".md.read.json")) this.enqueue(basename(filename, ".md.read.json"), generation);
 		});
 		this.watcher.on("error", (error) => this.onError(error));
 		await this.scan(generation);
@@ -100,7 +102,7 @@ export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {
 	private async scan(generation: number): Promise<void> {
 		const recipient = this.recipient;
 		if (!recipient || generation !== this.generation) return;
-		const messages = await this.store.readInbox(recipient, { limit: 200 });
+		const messages = await this.store.readInbox(recipient, { limit: 200, onIssue: this.onError });
 		for (const message of messages) {
 			if (message.read_at === null) this.enqueue(message.metadata.id, generation);
 		}
