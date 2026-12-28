@@ -449,8 +449,10 @@ body:has(.mermaid-dialog[open]) .feed { overflow:hidden; }
 .tool.clickable:hover, .tool.open { border-color:var(--accent, #6aa9ff); color:var(--fg, inherit); }
 .tool.running { border-style:dashed; }
 .tool.err { border-color:#c0504d; }
-.tdetail { margin:4px 0 4px 44px; padding:6px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font-size:12px; }
-.note + .tdetail { align-self:center; width:100%; max-width:760px; margin-left:0; box-sizing:border-box; }
+.tdetail { margin:4px 0; padding:6px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font-size:12px; }
+.tools > .tdetail { flex:0 0 100%; min-width:0; overflow-wrap:anywhere; }
+.tools > .row-end ~ .tool { order:1; }
+.note + .tdetail { align-self:center; width:100%; max-width:760px; }
 .tdetail .thead { color:var(--muted); margin-bottom:4px; }
 .tdetail-models { margin-bottom:4px; overflow-wrap:anywhere; }
 .tdetail pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:12px ui-monospace,monospace; user-select:text; }
@@ -462,7 +464,6 @@ body:has(.mermaid-dialog[open]) .feed { overflow:hidden; }
 .tool-output span { display:inline-block; width:100%; vertical-align:top; }
 .tool-output .added { color:#94efac; background:#143624; }
 .tool-output .removed { color:#ffaaa7; background:#422028; }
-@media (max-width:700px) { .tdetail { margin-left:0; } }
 .note { align-self:center; max-width:760px; font-size:13px; color:var(--muted); background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:4px 14px; text-align:center; overflow-wrap:anywhere; }
 .note .md p { margin:0; }
 .note .md pre { text-align:left; }

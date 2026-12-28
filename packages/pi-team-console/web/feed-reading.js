@@ -1,5 +1,17 @@
 const FOLD_OVER = 320; // Taller bubbles fold to 190px (see .body.collapsed in styles.css).
 
+// Measure the natural wrap before placing later chips below the panel. Keep the panel
+// mounted: moving it in the DOM resets the scroll position of its arguments and output.
+export function placeToolPanel(feed) {
+	const chip = feed.querySelector(".tool.open");
+	if (!chip) return;
+	chip.parentElement.querySelector(".row-end")?.classList.remove("row-end");
+	const top = chip.offsetTop;
+	let end = chip;
+	while (end.nextElementSibling?.offsetTop === top) end = end.nextElementSibling;
+	if (end.nextElementSibling?.classList.contains("tool")) end.classList.add("row-end");
+}
+
 // A redraw replaces every element in the feed. Only carry reading state across for the same message.
 export function captureReading(feed) {
 	const panel = feed.querySelector(".tdetail pre");

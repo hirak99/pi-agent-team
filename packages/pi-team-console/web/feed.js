@@ -7,7 +7,7 @@ import { latestLabel, liveAction, needsMoreNewer, showLatest, wantsNewer } from 
 import { esc, renderInline, renderMarkdown, stripTagLine, parseTags, fmtTime, dur } from "./render.js";
 import { imagePath } from "./paths.js";
 import { rememberMermaidViews, renderMermaid } from "./mermaid-diagrams.js";
-import { captureReading, foldMessages, restorePanel } from "./feed-reading.js";
+import { captureReading, foldMessages, placeToolPanel, restorePanel } from "./feed-reading.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -159,7 +159,7 @@ function feedHtml() {
 				if (open) details += toolDetailHtml(c);
 			}
 			i--;
-			html += `<div class="tools">${chips}</div>${details}`;
+			html += `<div class="tools">${chips}${details}</div>`;
 		} else if (m.role === "user") html += userHtml(m, marks);
 		else if (m.role === "note") html += noteHtml(m);
 		else html += botHtml(m, marks, newestId);
@@ -178,9 +178,18 @@ function noteHtml(m) {
 	);
 }
 
-function toggleTool(id) {
+function toggleTool(chip) {
+	const id = chip.dataset.tid;
+	// Collapsing a tall panel above the clicked row can pull the new selection offscreen.
+	const switching = store.openTool && store.openTool !== id && chip.classList.contains("tool");
+	const top = switching && chip.getBoundingClientRect().top;
 	store.openTool = toggleOpenTool(store.openTool, id);
 	renderFeed("keep");
+	if (switching) {
+		const feed = $("feed");
+		const selected = feed.querySelector(".tool.open");
+		if (selected) feed.scrollTop += selected.getBoundingClientRect().top - top;
+	}
 }
 
 /** The panel under a clicked chip: the tool, when it started, how it went, and the exact command or arguments. */
@@ -223,6 +232,7 @@ export function renderFeed(mode = "keep") {
 		updateLatest();
 	});
 	foldMessages(feed, store.expanded, reading?.latest);
+	if (chip) placeToolPanel(feed);
 	const panelTop = restorePanel(feed, reading?.panel);
 	if (mode === "replace" || (mode === "append" && stick)) feed.scrollTop = feed.scrollHeight;
 	else if (mode === "prepend") feed.scrollTop = prevTop + (feed.scrollHeight - prevHeight);
@@ -475,7 +485,12 @@ export function initFeed() {
 	});
 	// A shrinking feed (the on-screen keyboard opening) must keep the newest message in view.
 	if (typeof ResizeObserver === "function") {
-		new ResizeObserver(() => {
+		let width;
+		new ResizeObserver(([entry]) => {
+			if (width !== entry.contentRect.width) {
+				width = entry.contentRect.width;
+				if (width) placeToolPanel(feed);
+			}
 			if (stick && feed.offsetParent !== null) feed.scrollTop = feed.scrollHeight;
 		}).observe(feed);
 	}
@@ -484,14 +499,17 @@ export function initFeed() {
 		applyFolding();
 		if (stick) feed.scrollTop = feed.scrollHeight;
 	}, true);
-	document.fonts?.addEventListener?.("loadingdone", applyFolding);
+	document.fonts?.addEventListener?.("loadingdone", () => {
+		applyFolding();
+		placeToolPanel(feed);
+	});
 	document.addEventListener("visibilitychange", scheduleRead);
 
 	feed.addEventListener("click", (e) => {
 		const t = e.target;
 		if (t.closest("a")) return;
 		const chip = t.closest("[data-tid]");
-		if (chip) return toggleTool(chip.dataset.tid);
+		if (chip) return toggleTool(chip);
 		const more = t.closest(".more");
 		if (more) {
 			const id = more.previousElementSibling.dataset.id;

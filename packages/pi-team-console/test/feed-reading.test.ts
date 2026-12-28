@@ -2,7 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // @ts-expect-error Plain browser module.
-import { captureReading, foldMessages, restorePanel } from "../web/feed-reading.js";
+import { captureReading, foldMessages, placeToolPanel, restorePanel } from "../web/feed-reading.js";
+
+test("the full detail follows the last chip of the selected row, even when that row gains or loses chips", () => {
+	const chips = [0, 30, 30, 60].map((offsetTop, i) => {
+		const classes = new Set(["tool"]);
+		return {
+			offsetTop, classes, classList: { add: classes.add.bind(classes), remove: classes.delete.bind(classes), contains: classes.has.bind(classes) },
+			get nextElementSibling(): unknown { return chips[i + 1] ?? { offsetTop: 90, classList: { contains: () => false } }; },
+		};
+	});
+	const marked = () => chips.find((c) => c.classes.has("row-end"));
+	const selected = Object.assign(chips[1]!, { parentElement: { querySelector: marked } });
+	const feed = { querySelector: () => selected };
+	placeToolPanel(feed);
+	assert.equal(marked(), chips[2]);
+	chips[3]!.offsetTop = 30;
+	placeToolPanel(feed);
+	assert.equal(marked(), undefined); // All remaining chips fit, so no break needed.
+	chips[2]!.offsetTop = chips[3]!.offsetTop = 60;
+	placeToolPanel(feed);
+	assert.equal(marked(), selected);
+});
 
 function panel(id: string, top: number) {
 	return { dataset: { detail: id }, scrollTop: 0, scrollLeft: 0, getBoundingClientRect: () => ({ top, bottom: top + 240 }) };
