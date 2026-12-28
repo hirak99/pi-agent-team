@@ -3,7 +3,7 @@ import { store, send, emit, nameOf, agentLabel, selectedAgent, toast } from "./s
 import { chipClasses, stateText, toggleOpenTool } from "./tool-format.js";
 import { createToolOutput } from "./tool-output.js";
 import { closeSearch, paintSearch } from "./chat-search.js";
-import { toolChipText } from "./subagent-models.js";
+import { toolChipLabel, toolChipText } from "./subagent-models.js";
 import { latestLabel, liveAction, needsMoreNewer, showLatest, wantsNewer } from "./history-window.js";
 import { esc, renderInline, renderMarkdown, stripTagLine, parseTags, fmtTime, dur } from "./render.js";
 import { imagePath } from "./paths.js";
@@ -44,10 +44,14 @@ function tint(author) {
 /** Whether the user may change what is shared on, or talk to, the open agent (false on agents they may only view). */
 const canChat = () => selectedAgent()?.access !== "view";
 
+// Draw the overlapping squares even on phones without the ⧉ glyph.
+const COPY_ICON = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" style="vertical-align:middle" aria-hidden="true">` +
+	`<rect x="5.5" y="5.5" width="9" height="9" rx="1"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h1"/></svg>`;
+
 function actionsHtml(marks, star, copy = true) {
 	return `<div class="actions"><span data-act="bookmark" class="${marks.bookmark ? "on" : ""}" title="${marks.bookmark ? "Remove bookmark" : "Bookmark"}">🔖</span>` +
 		(star && canChat() ? `<span data-act="highlight" class="${marks.highlight ? "on" : ""}" title="${marks.highlight ? "Remove highlight" : "Highlight"}">★</span>` : "") +
-		(copy ? `<span data-act="copy" title="Copy as markdown">📋</span>` : "") +
+		(copy ? `<span data-act="copy" title="Copy as markdown">${COPY_ICON}</span>` : "") +
 		(canChat() ? `<span data-act="quote" title="Quote reply">↩</span>` : "") + "</div>";
 }
 
@@ -155,7 +159,7 @@ function feedHtml() {
 				const open = Boolean(c.tool) && store.openTool === c.id;
 				const attrs = c.tool ? ` data-tid="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${open}"` : "";
 				const text = toolChipText(c);
-				const title = c.tool?.subagentModels?.length ? `${c.tool.label ?? c.text}\n${c.tool.subagentModels.join(", ")}` : text;
+				const title = c.tool?.subagentModels?.length ? `${toolChipLabel(c)}\n${c.tool.subagentModels.join(", ")}` : text;
 				chips += `<span data-mid="${esc(c.id)}" class="${chipClasses(c.tool, open)}"${attrs} title="${esc(title)}">${esc(text)}${c.tool?.state === "error" ? " ✗" : ""}</span>`;
 				if (open) details += toolDetailHtml(c);
 			}
@@ -200,7 +204,7 @@ function toolDetailHtml(m) {
 	const models = t.subagentModels ?? [];
 	const showArgs = !toolOutput.replacesDetail(m) || (store.searchHit?.messageId === m.id && store.searchHit.field === "detail");
 	return (
-		`<div class="tdetail"><div class="thead"><b>${esc(t.label ?? m.text)}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
+		`<div class="tdetail"><div class="thead"><b>${esc(toolChipLabel(m))}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
 		(!showArgs ? "" : t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
 		toolOutput.html(m, esc) +

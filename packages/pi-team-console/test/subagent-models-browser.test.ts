@@ -11,6 +11,17 @@ test("tool chips add only reported model labels and keep the base label", () => 
 	assert.equal(modelListText(["a/shared", "b/shared", "c/third", "a/shared"]), "a/shared, b/shared +1");
 });
 
+test("legacy task labels get a clipboard without changing the saved name or richer labels", () => {
+	for (const name of ["TaskCreate", "TaskUpdate", "TaskGet", "TaskList"]) {
+		const message = { text: `⚙️ ${name}`, tool: { name } };
+		assert.equal(toolChipText(message), `📋 ${name}`);
+		assert.equal(message.text, `⚙️ ${name}`);
+		assert.equal(toolChipText({ text: `⚙ ${name}` }), `📋 ${name}`);
+	}
+	assert.equal(toolChipText({ text: "⚙️ TaskUpdate", tool: { label: "📋 Completed #42 · Compare" } }), "📋 Completed #42 · Compare");
+	assert.equal(toolChipText({ text: "⚙️ TaskListExtra" }), "⚙️ TaskListExtra");
+});
+
 test("status pills report distinct known models without guessing for other subagents", () => {
 	assert.equal(subagentCountText({ subagents: 1, subagentItems: [{}] }), "1 subagent");
 	assert.equal(subagentCountText({ subagents: 2, subagentItems: [{ model: "a/shared" }, { model: "a/shared" }] }), "2 subagents · shared");

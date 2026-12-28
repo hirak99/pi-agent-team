@@ -15,7 +15,7 @@ export const KINDS = {
 	watches: { icon: "👀", one: "watch", many: "watches", count: "watches", items: "watchItems" },
 	subagents: { icon: "🤖", one: "subagent", many: "subagents", count: "subagents", items: "subagentItems" },
 	// Worklist supplies open tasks only; legacy pi-tasks can also supply recent completions.
-	tasks: { icon: "☑️", one: "open task", many: "open tasks", count: "tasks", items: "taskItems" },
+	tasks: { icon: "📋", one: "open task", many: "open tasks", count: "tasks", items: "taskItems" },
 };
 
 // The same glyphs the pi-tasks terminal widget draws, so a task looks alike in both places.

@@ -135,7 +135,7 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   for the full reported names. If some running subagents have not reported a
   model, the status bar shows `…` after the models it knows. Inline labels stay
   in chat history after the subagent finishes.
-- **Tasks**: a ☑️ pill ("N open tasks") and a sidebar chip count the agent's
+- **Tasks**: a 📋 pill ("N open tasks") and a sidebar chip count the agent's
   open tasks (pending or in progress). Tap the pill for up to 20 tasks, with work
   in progress first. Select a row for read-only details: the description,
   creator (if different from the selected agent), creation and update times,
@@ -202,8 +202,8 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   little room) and return when it loses focus. Send is a ➤ icon, and Stop (a ■
   icon) only appears while the agent is busy. On desktop Stop is greyed out
   while the agent is idle; typing `/stop` works either way.
-- **Copy**: the 📋 button in a message's hover actions (tap the message on a
-  touch screen) copies its markdown as written; a card's `[Review Needed]` or
+- **Copy**: hover over a message (or tap it on a touch screen) and choose the
+  overlapping squares to copy its markdown as written. A card's `[Review Needed]` or
   `[Highlight]` label is left out. Images have no copy button.
 - **Chat**: assistant text and [tool-call chips](configuration.md#tool-call-details),
   without private reasoning. Tap a chip to inspect the call. If the operator enabled

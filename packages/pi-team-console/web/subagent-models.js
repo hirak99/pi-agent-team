@@ -17,8 +17,14 @@ export function subagentCountText(agent) {
 	return models ? `${base} · ${models}${known.length < count ? ", …" : ""}` : base;
 }
 
+/** Older bridges recorded the generic gear. Keep the original searchable tool name. */
+export function toolChipLabel(message) {
+	const label = message.tool?.label ?? message.text;
+	return label.replace(/^⚙️? (?=Task(?:Create|Update|Get|List)$)/u, "📋 ");
+}
+
 export function toolChipText(message) {
-	const base = message.tool?.label ?? message.text;
+	const base = toolChipLabel(message);
 	const models = modelListText(message.tool?.subagentModels);
 	return models ? `${base} · ${models}` : base;
 }
