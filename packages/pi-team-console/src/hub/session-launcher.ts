@@ -164,7 +164,9 @@ export async function launchSession({ paths, settings, profile, key, authorized,
 	const command = resume
 		? [...shell, 'exec "$@"', "pi-agent", piPath, "--session", key, "-e", bridge]
 		: [piPath, "--session-id", key, "-e", bridge];
-	const args = [...tmux, "new-session", "-d", "-E", "-s", `${resume ? "agent" : "pi"}-${key}`, "-c", cwd,
+	// The Terminal tab mirrors the pane; no attached client sizes it for us.
+	const args = [...tmux, "new-session", "-d", "-E", "-x", "120", "-y", "40",
+		"-s", `${resume ? "agent" : "pi"}-${key}`, "-c", cwd,
 		...paneEnv.flatMap((item) => ["-e", item]),
 		...command];
 	if (!authorized()) throw new SessionLaunchError("Permission to start sessions changed.");

@@ -464,7 +464,8 @@ releases the keyboard. If the view drops, press **Reconnect**.
 
 Pi's own colors match your terminal. The 16 basic colors and the default
 background come from each terminal's color scheme, so the Console uses standard
-ones. Sessions started from the Console run in full color.
+ones. **▶ Start** and **New session** open a full-color terminal with
+120 columns and 40 rows. Resizing the browser does not resize the pane.
 
 The mirror shows whatever is visible in the pane, including any previous shell
 text still on screen. It is not a new shell, terminal emulator, or scrollback
