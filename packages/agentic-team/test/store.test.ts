@@ -61,6 +61,16 @@ test("reactivation preserves agent UUID and rotates instance UUID", async (t) =>
 	assert.equal(reactivated.deleted_at, undefined);
 });
 
+test("restore checks its observed record under the write lock before replacing it", async (t) => {
+	const store = await withStore(t);
+	const input = makeInput();
+	const original = await store.register(input);
+	const observed = await store.getForRestore(original.agent_id);
+	const replacement = await store.register(makeInput(), original.agent_id);
+	await assert.rejects(store.register(input, original.agent_id, observed), /changed during restore/);
+	assert.deepEqual(await store.getAgent(original.agent_id), replacement);
+});
+
 test("only the active registration instance can publish its model", async (t) => {
 	const store = await withStore(t);
 	const original = await store.register(makeInput({ model: "test/original" }));

@@ -207,6 +207,91 @@ test("even a failed watcher startup does not demote a registered agent or reject
 	assert.ok(log.mock.calls.some((call) => String(call.arguments[0]).includes("Automatic delivery")));
 });
 
+test("concurrent retries after a registry repair resume only the saved registration, once", async (t) => {
+	const f = await fixture(t);
+	const agent = await f.registerPeer("Owner", SESSION);
+	await f.store.deactivate(agent.agent_id, agent.instance_id);
+	const saved = await f.store.getAgent(agent.agent_id);
+	const path = join(f.store.root, "agents", `${agent.agent_id}.json`);
+	await writeFile(path, "{");
+	const pi = f.startable(SESSION, [{ type: "custom", customType: ENTRY, data: { agent_id: agent.agent_id } }]);
+	await assert.rejects(pi.start("resume"), SyntaxError);
+	await assert.rejects(f.changes.at(-1)!.result!, SyntaxError);
+	await rm(path);
+	await assert.rejects(f.resolve(SESSION)!, { code: "ENOENT" });
+	await writeFile(path, JSON.stringify({ ...saved, agent_id: randomUUID() }));
+	await assert.rejects(f.resolve(SESSION)!, /Invalid team registration/);
+	await writeFile(path, JSON.stringify(saved));
+	const registrations = t.mock.method(TeamStore.prototype, "register");
+	const answers = await Promise.all(Array.from({ length: 8 }, () => f.resolve(SESSION)));
+	for (const answer of answers) assert.deepEqual(answer?.self, identity(agent.agent_id, "Owner"));
+	assert.equal(registrations.mock.callCount(), 1);
+	assert.notEqual((await f.store.getAgent(agent.agent_id)).instance_id, agent.instance_id);
+	assert.deepEqual((await f.changes.at(-1)!.result)?.self, identity(agent.agent_id, "Owner"));
+	assert.deepEqual(await pi.tool("team_get_self_uuid", {}), { agent_id: agent.agent_id });
+});
+
+for (const sessionId of [OTHER_SESSION, SESSION]) {
+	test(`a delayed retry cannot claim a ${sessionId === SESSION ? "running" : "moved"} registration`, async (t) => {
+		const f = await fixture(t);
+		const agent = await f.registerPeer("Owner", SESSION);
+		const path = join(f.store.root, "agents", `${agent.agent_id}.json`);
+		await rm(path);
+		const pi = f.startable(SESSION, [{ type: "custom", customType: ENTRY, data: { agent_id: agent.agent_id } }]);
+		await assert.rejects(pi.start("resume"), { code: "ENOENT" });
+		await assert.rejects(f.changes.at(-1)!.result!, { code: "ENOENT" });
+		const replacement = { ...agent, session_id: sessionId, instance_id: randomUUID() };
+		await writeFile(path, JSON.stringify(replacement));
+		await assert.rejects(f.resolve(SESSION)!, /changed before recovery|already active/);
+		assert.deepEqual(await f.store.getAgent(agent.agent_id), replacement);
+		await f.store.deactivate(agent.agent_id, replacement.instance_id);
+		await assert.rejects(f.resolve(SESSION)!, "a conflict stays closed even if the new owner stops");
+	});
+}
+
+test("a failed registration write cannot be retried over a newer inactive instance", async (t) => {
+	const f = await fixture(t);
+	const agent = await f.registerPeer("Original", SESSION);
+	await f.store.deactivate(agent.agent_id, agent.instance_id);
+	const write = t.mock.method(TeamStore.prototype, "register", async () => { throw new Error("write failed"); });
+	const pi = f.startable(SESSION, [{ type: "custom", customType: ENTRY, data: { agent_id: agent.agent_id } }]);
+	await assert.rejects(pi.start("resume"), /write failed/);
+	await assert.rejects(f.changes.at(-1)!.result!, /write failed/);
+	write.mock.restore();
+	const newer = await f.registerPeer("Replacement", SESSION, agent.agent_id);
+	await f.store.deactivate(newer.agent_id, newer.instance_id);
+	await assert.rejects(f.resolve(SESSION)!, /changed before recovery/);
+	const current = await f.store.getAgent(agent.agent_id);
+	assert.equal(current.instance_id, newer.instance_id);
+	assert.equal(current.status, "inactive");
+});
+
+test("shutdown invalidates a retry still reading the registration", async (t) => {
+	const f = await fixture(t);
+	const agent = await f.registerPeer("Owner", SESSION);
+	await f.store.deactivate(agent.agent_id, agent.instance_id);
+	const read = t.mock.method(TeamStore.prototype, "getForRestore", async () => { throw new Error("temporary"); });
+	const pi = f.startable(SESSION, [{ type: "custom", customType: ENTRY, data: { agent_id: agent.agent_id } }]);
+	await assert.rejects(pi.start("resume"), /temporary/);
+	await assert.rejects(f.changes.at(-1)!.result!, /temporary/);
+	read.mock.restore();
+	const retry = f.resolve(SESSION)!;
+	const stopped = pi.shutdown("quit");
+	await assert.rejects(retry, /changed before recovery/);
+	await stopped;
+	assert.equal(f.resolve(SESSION), undefined);
+	assert.equal((await f.store.getAgent(agent.agent_id)).instance_id, agent.instance_id);
+});
+
+test("an explicitly archived registration remains unregistered", async (t) => {
+	const f = await fixture(t);
+	const agent = await f.registerPeer("Archived", SESSION);
+	await f.store.deleteAgent(agent.agent_id, true);
+	const pi = f.startable(SESSION, [{ type: "custom", customType: ENTRY, data: { agent_id: agent.agent_id } }]);
+	await pi.start("resume");
+	assert.deepEqual(await f.resolve(SESSION), { self: null, agents: [] });
+});
+
 test("registry failures reject the response rather than masquerading as missing identities", async (t) => {
 	const f = await fixture(t);
 	const corrupt = await f.registerPeer("Corrupt");

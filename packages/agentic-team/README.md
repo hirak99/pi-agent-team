@@ -63,6 +63,14 @@ optional: omitting it leaves a new agent unassigned and preserves existing
 memberships during re-registration. Passing an explicit list replaces all
 memberships, and `teams=[]` clears them.
 
+If a saved registration is unreadable at startup, Worklist refuses task
+operations rather than treating the session as unregistered. Its normal retries
+can restore the same agent after the record is repaired, even while Pi is idle.
+They cannot move the registration to a different session or folder, replace a
+running owner, or create a new agent. If ownership has changed, verify which
+session should be active before resuming it. Do not use `team_register` to
+repair an unreadable record.
+
 ## Update the current registration
 
 Agents can change their own profile without re-registering or resubmitting

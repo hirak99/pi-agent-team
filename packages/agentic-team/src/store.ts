@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdir, rename, stat, unlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
 	MessageStore,
@@ -75,7 +76,7 @@ export class TeamStore {
 		return join(this.root, "agents", "archived", `${agentId}.json`);
 	}
 
-	async register(input: RegistrationInput, existingAgentId?: string): Promise<AgentRegistration> {
+	async register(input: RegistrationInput, existingAgentId?: string, expected?: AgentRegistration): Promise<AgentRegistration> {
 		const duties = requireText(input.duties, "duties", 20_000);
 		const name = requireText(input.name ?? (basename(input.cwd) || "agent"), "name", 80);
 		if (!input.sessionId.trim()) throw new Error("session ID must not be empty");
@@ -83,7 +84,10 @@ export class TeamStore {
 			requireUuid(existingAgentId, "agent_id");
 			const path = this.agentPath(existingAgentId);
 			return withLock(path, async () => {
-				const existing = await readJson<AgentRegistration>(path);
+				const existing = await this.getAgent(existingAgentId);
+				// A resume checks liveness before taking this lock. Never overwrite a
+				// takeover or a profile edit made while it was waiting.
+				if (expected && !isDeepStrictEqual(existing, expected)) throw new Error("Team registration changed during restore");
 				if (existing.status === "deleted") throw new Error("deleted agents cannot be reactivated");
 				const now = new Date().toISOString();
 				const responsibilitiesChanged = duties !== existing.duties;
@@ -139,6 +143,18 @@ export class TeamStore {
 	async getAgent(agentId: string): Promise<AgentRegistration> {
 		const agent = await readJson<AgentRegistration>(this.agentPath(agentId));
 		return { ...agent, teams: agent.teams ?? [] };
+	}
+
+	/** Check the identity on disk before replacing any of its fields on resume. */
+	async getForRestore(agentId: string): Promise<AgentRegistration> {
+		const current = await this.getAgent(agentId);
+		if (current.agent_id !== agentId || !UUID_PATTERN.test(current.instance_id) ||
+			!Number.isSafeInteger(current.pid) || current.pid <= 0 || !["active", "inactive"].includes(current.status) ||
+			typeof current.name !== "string" || typeof current.duties !== "string" ||
+			typeof current.session_id !== "string" || !current.session_id || typeof current.cwd !== "string" || !current.cwd) {
+			throw new Error("Invalid team registration record");
+		}
+		return current;
 	}
 
 	async getArchivedAgent(agentId: string): Promise<AgentRegistration> {

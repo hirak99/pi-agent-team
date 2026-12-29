@@ -45,6 +45,13 @@ function updateAgentEnv(owner: object, name: string | undefined, agentId: string
 	Reflect.deleteProperty(globalThis, ENV_OWNER_KEY);
 }
 
+interface IdentitySession {
+	sessionId: string;
+	failure?: { error: unknown };
+	restore?: { ctx: ExtensionContext; agentId: string; instanceId?: string };
+	recovering?: Promise<void>;
+}
+
 interface TeamReloadBridge {
 	agentId: string;
 	instanceId: string;
@@ -113,7 +120,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	let selfName: string | undefined;
 	let inboxDelivery: InboxDelivery | undefined;
 	let modelWrites = Promise.resolve();
-	let identitySession: { sessionId: string; failure?: { error: unknown } } | undefined;
+	let identitySession: IdentitySession | undefined;
 
 	function setSelfName(name: string | undefined): boolean {
 		const changed = selfName !== name;
@@ -134,14 +141,24 @@ export default function teamExtension(pi: ExtensionAPI) {
 		const request = data as ResolveIdentityRequest | undefined;
 		const current = identitySession;
 		if (!current || current.sessionId !== request?.sessionId || typeof request.respond !== "function") return;
-		const binding = selfAgentId && selfInstanceId ? { agentId: selfAgentId, instanceId: selfInstanceId } : undefined;
 		// Hand the caller its promise before emit() returns; I/O runs asynchronously.
-		request.respond(current.failure ? Promise.reject(current.failure.error) :
-			resolveIdentities(store, request, binding).then((result) => {
-				if (current !== identitySession) throw new Error("Team identity changed during lookup");
-				return result;
-			}));
+		request.respond(lookupIdentity(current, request));
 	});
+
+	async function lookupIdentity(current: IdentitySession, request: ResolveIdentityRequest) {
+		if (current.failure) {
+			if (!current.restore) throw current.failure.error;
+			// Worklist already retries failed lookups. Share one attempt between
+			// its idle retry and any tools, never a cached rejection.
+			current.recovering ??= recoverIdentity(current).finally(() => { delete current.recovering; });
+			await current.recovering;
+			if (current !== identitySession) throw new Error("Team identity changed during recovery");
+		}
+		const binding = selfAgentId && selfInstanceId ? { agentId: selfAgentId, instanceId: selfInstanceId } : undefined;
+		const result = await resolveIdentities(store, request, binding);
+		if (current !== identitySession) throw new Error("Team identity changed during lookup");
+		return result;
+	}
 
 	function publishModel(agentId: string, instanceId: string, model: string | undefined): Promise<void> {
 		// Preserve selection order and ensure a delayed update cannot undo clearing on reload.
@@ -293,7 +310,69 @@ export default function teamExtension(pi: ExtensionAPI) {
 		};
 	}
 
-	async function restoreCurrent(ctx: ExtensionContext, isReload: boolean): Promise<string[] | undefined> {
+	function savedAgentId(ctx: ExtensionContext): string | undefined {
+		let id: string | undefined;
+		for (const entry of ctx.sessionManager.getBranch()) {
+			if (entry.type !== "custom" || entry.customType !== REGISTRATION_ENTRY) continue;
+			const value = (entry.data as { agent_id?: unknown } | undefined)?.agent_id;
+			id = typeof value === "string" ? value : undefined;
+		}
+		return id;
+	}
+
+	// Unlike explicit resume, a background retry must positively establish that
+	// the old process is gone. A missing tmux pane alone is not sufficient.
+	function ownerMayBeRunning(pid: number): boolean {
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch (error) {
+			return (error as NodeJS.ErrnoException).code !== "ESRCH";
+		}
+	}
+
+	async function restoreRegistration(session: IdentitySession, retry: boolean): Promise<void> {
+		const pending = session.restore!;
+		const { ctx, agentId } = pending;
+		const current = await store.getForRestore(agentId);
+		// An explicit resume can move a registration. A delayed retry cannot.
+		if (retry && (session !== identitySession || ctx.sessionManager.getSessionId() !== session.sessionId ||
+			savedAgentId(ctx) !== agentId || current.session_id !== session.sessionId || current.cwd !== ctx.cwd ||
+			(pending.instanceId && pending.instanceId !== current.instance_id))) {
+			delete session.restore;
+			throw new Error("Team registration changed before recovery");
+		}
+		pending.instanceId = current.instance_id;
+		if (current.status === "active" && (retry
+			? ownerMayBeRunning(current.pid)
+			: current.pid !== process.pid && await isLive(current))) {
+			delete session.restore;
+			throw new Error("team registration is already active in another live Pi process");
+		}
+		if (retry && session !== identitySession) throw new Error("Team session ended during recovery");
+		const restored = await store.register(registrationInput(ctx, current.duties, current.name), agentId, current);
+		delete session.restore;
+		selfAgentId = restored.agent_id;
+		selfInstanceId = restored.instance_id;
+		setSelfName(restored.name);
+	}
+
+	async function recoverIdentity(session: IdentitySession): Promise<void> {
+		const { ctx } = session.restore!;
+		const release = beginSessionTransition(session.sessionId);
+		if (!release) throw new Error("A registration or shutdown is already in progress for this session.");
+		try {
+			await restoreRegistration(session, true);
+			if (session !== identitySession) return;
+			delete session.failure;
+			pi.events.emit(IDENTITY_CHANGED_EVENT, { sessionId: session.sessionId });
+			await startInboxDelivery(ctx);
+		} finally {
+			release();
+		}
+	}
+
+	async function restoreCurrent(ctx: ExtensionContext, isReload: boolean, session: IdentitySession): Promise<string[] | undefined> {
 		localNotices.stop();
 		await inboxDelivery?.stop();
 		inboxDelivery = undefined;
@@ -319,38 +398,37 @@ export default function teamExtension(pi: ExtensionAPI) {
 				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 			}
 		}
-		let restoredId: string | undefined;
-		for (const entry of ctx.sessionManager.getBranch()) {
-			if (entry.type !== "custom" || entry.customType !== REGISTRATION_ENTRY) continue;
-			const value = (entry.data as { agent_id?: unknown } | undefined)?.agent_id;
-			restoredId = typeof value === "string" ? value : undefined;
-		}
-		if (!restoredId) return;
+		const agentId = savedAgentId(ctx);
+		if (!agentId) return;
+		session.restore = { ctx, agentId };
 		try {
-			const current = await store.getAgent(restoredId);
-			if (current.status === "active" && current.pid !== process.pid && (await isLive(current))) {
-				throw new Error("team registration is already active in another live Pi process");
-			}
-			const restored = await store.register(registrationInput(ctx, current.duties, current.name), restoredId);
-			selfAgentId = restored.agent_id;
-			selfInstanceId = restored.instance_id;
-			setSelfName(restored.name);
+			await restoreRegistration(session, false);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			// An archived member is intentionally gone. An unavailable record
+			// alone does not establish that this is a solo session.
+			const archived = await store.getArchivedAgent(agentId);
+			if (archived.agent_id !== agentId || archived.status !== "deleted") throw error;
+			delete session.restore;
 		}
 	}
 
 	pi.on("session_start", async (event, ctx) => {
-		const sessionId = ctx.sessionManager.getSessionId();
+		const session: IdentitySession = { sessionId: ctx.sessionManager.getSessionId() };
+		const pending = identitySession?.recovering;
 		identitySession = undefined;
+		await pending?.catch(() => undefined);
 		let delivered: string[] | undefined;
 		try {
-			delivered = await restoreCurrent(ctx, event?.reason === "reload");
+			delivered = await restoreCurrent(ctx, event?.reason === "reload", session);
 		} catch (error) {
-			identitySession = { sessionId, failure: { error } };
+			session.failure = { error };
+			identitySession = session;
+			// Worklist may have started first and seen no resolver yet.
+			pi.events?.emit(IDENTITY_CHANGED_EVENT, { sessionId: session.sessionId });
 			throw error;
 		}
-		identitySession = { sessionId };
+		identitySession = session;
 		// Publish the verified registration independently of delivery. Only a
 		// failed identity restore belongs in the resolver's failure cache.
 		publishIdentityChange();
@@ -359,7 +437,9 @@ export default function teamExtension(pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async (event, ctx) => {
 		// Shutdown does not demote a live session to a solo one; it stops answering for that session.
+		const pending = identitySession?.recovering;
 		identitySession = undefined;
+		await pending?.catch(() => undefined);
 		localNotices.stop();
 		if (event?.reason === "reload" && selfAgentId && selfInstanceId) {
 			await inboxDelivery?.stop({ preserveDelivered: true });
