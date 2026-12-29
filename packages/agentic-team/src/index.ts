@@ -158,6 +158,14 @@ export default function teamExtension(pi: ExtensionAPI) {
 		return new Text(`${theme.fg("accent", "[team]")} ${theme.fg("accent", sender)}${id}`, 0, 0);
 	});
 
+	function reportInboxError(ctx: ExtensionContext, message: string): void {
+		// A damaged inbox or a closing UI must never invalidate a verified identity.
+		try {
+			if (ctx.hasUI) return ctx.ui.notify(`Team inbox: ${message}`, "error");
+		} catch { /* Fall back to stderr for a disposed UI. */ }
+		console.error(`[pi-agentic-team] Team inbox: ${message}`);
+	}
+
 	async function startInboxDelivery(ctx: ExtensionContext, previouslyDelivered: Iterable<string> = []): Promise<void> {
 		const agentId = requireSelf();
 		await inboxDelivery?.stop();
@@ -174,14 +182,18 @@ export default function teamExtension(pi: ExtensionAPI) {
 						delivery: message.metadata.delivery ?? "inline",
 					},
 				}, () => {
-					if (message.metadata.delivery !== "reference") void recordReceipt(message.metadata.id);
+					if (message.metadata.delivery !== "reference") void recordReceipt(ctx, message.metadata.id);
 				});
 			},
-			(error) => {
-				if (ctx.hasUI) ctx.ui.notify(`Team inbox delivery error: ${error.message}`, "error");
-			},
+			(error) => reportInboxError(ctx, error.message),
 		);
-		await inboxDelivery.start(agentId, previouslyDelivered);
+		// Registration already succeeded. A directory, watch or scan failure
+		// is a delivery problem, not an identity failure for Worklist.
+		try {
+			await inboxDelivery.start(agentId, previouslyDelivered);
+		} catch {
+			reportInboxError(ctx, "Automatic delivery could not start completely. Check the inbox directory and /reload after recovery.");
+		}
 		const instanceId = selfInstanceId;
 		localNotices.start(ctx, agentId, async () => {
 			const registration = await store.getAgent(agentId);
@@ -212,8 +224,8 @@ export default function teamExtension(pi: ExtensionAPI) {
 			selfInstanceId = registration.instance_id;
 			setSelfName(registration.name);
 			pi.appendEntry(REGISTRATION_ENTRY, { agent_id: registration.agent_id });
-			await startInboxDelivery(ctx);
 			publishIdentityChange();
+			await startInboxDelivery(ctx);
 			return registration;
 		} finally {
 			release();
@@ -281,7 +293,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 		};
 	}
 
-	async function restoreCurrent(ctx: ExtensionContext, isReload: boolean): Promise<void> {
+	async function restoreCurrent(ctx: ExtensionContext, isReload: boolean): Promise<string[] | undefined> {
 		localNotices.stop();
 		await inboxDelivery?.stop();
 		inboxDelivery = undefined;
@@ -297,9 +309,8 @@ export default function teamExtension(pi: ExtensionAPI) {
 			// Read from the registry, not carried over the reload: the handoff written by an older version of
 			// this extension (the one being reloaded away from) has no name in it.
 			setSelfName(await store.getAgent(bridge.agentId).then((agent) => agent.name, () => undefined));
-			await startInboxDelivery(ctx, bridge.delivered);
 			await publishModel(bridge.agentId, bridge.instanceId, modelReference(ctx.model));
-			return;
+			return bridge.delivered;
 		}
 		if (bridge) {
 			try {
@@ -324,7 +335,6 @@ export default function teamExtension(pi: ExtensionAPI) {
 			selfAgentId = restored.agent_id;
 			selfInstanceId = restored.instance_id;
 			setSelfName(restored.name);
-			await startInboxDelivery(ctx);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
@@ -333,15 +343,18 @@ export default function teamExtension(pi: ExtensionAPI) {
 	pi.on("session_start", async (event, ctx) => {
 		const sessionId = ctx.sessionManager.getSessionId();
 		identitySession = undefined;
+		let delivered: string[] | undefined;
 		try {
-			await restoreCurrent(ctx, event?.reason === "reload");
+			delivered = await restoreCurrent(ctx, event?.reason === "reload");
 		} catch (error) {
 			identitySession = { sessionId, failure: { error } };
 			throw error;
 		}
 		identitySession = { sessionId };
-		// Another extension may have attempted reconciliation before this session finished starting.
+		// Publish the verified registration independently of delivery. Only a
+		// failed identity restore belongs in the resolver's failure cache.
 		publishIdentityChange();
+		if (selfAgentId) await startInboxDelivery(ctx, delivered);
 	});
 
 	pi.on("session_shutdown", async (event, ctx) => {
@@ -387,24 +400,24 @@ export default function teamExtension(pi: ExtensionAPI) {
 		if (selfAgentId && selfInstanceId) await publishModel(selfAgentId, selfInstanceId, modelReference(event.model));
 	});
 
-	async function recordReceipt(messageId: string | undefined): Promise<void> {
+	async function recordReceipt(ctx: ExtensionContext, messageId: string | undefined): Promise<void> {
 		if (!selfAgentId || !messageId) return;
 		try {
 			await store.markRead(selfAgentId, messageId);
 		} catch {
-			// A receipt failure must never block delivery of the actual message.
+			reportInboxError(ctx, "Could not confirm a read receipt. The message may be delivered again.");
 		}
 	}
 
-	pi.on("input", async (event) => {
-		await recordReceipt(parseInlineMessageId(event.text) ?? undefined);
+	pi.on("input", async (event, ctx) => {
+		await recordReceipt(ctx, parseInlineMessageId(event.text) ?? undefined);
 	});
 
-	pi.on("message_end", async (event) => {
+	pi.on("message_end", async (event, ctx) => {
 		if (event.message.role !== "custom" || event.message.customType !== TEAM_NOTIFICATION_TYPE) return;
 		const details = event.message.details as TeamNotificationDetails | undefined;
 		if (details?.delivery === "reference") return;
-		await recordReceipt(typeof details?.messageId === "string" ? details.messageId : undefined);
+		await recordReceipt(ctx, typeof details?.messageId === "string" ? details.messageId : undefined);
 	});
 
 	pi.registerCommand(TEAM_COMMANDS.register, {
@@ -781,7 +794,11 @@ export default function teamExtension(pi: ExtensionAPI) {
 			limit: Type.Optional(Type.Number({ description: "Maximum messages, from 1 to 200; default 50" })),
 		}),
 		async execute(_toolCallId, params, signal) {
-			const options = { since: params.since, limit: params.limit, messageId: params.message_id };
+			const warnings: string[] = [];
+			const options = {
+				since: params.since, limit: params.limit, messageId: params.message_id,
+				onIssue: (issue: Error) => warnings.push(issue.message),
+			};
 			const self = requireSelf();
 			const messages = await store.readInbox(self, options);
 			const fromIds = [...new Set(messages.map((message) => message.metadata.from))];
@@ -791,12 +808,22 @@ export default function teamExtension(pi: ExtensionAPI) {
 			const names = new Map(senders.map((sender) => [sender.agent_id, sender.name]));
 			const aliases = await readConsoleAliases(store.root, senders.filter((sender) => sender.status !== "deleted"), signal);
 			const rendered = [];
+			let failed = 0;
 			for (const message of messages) {
-				const receipt = await store.markRead(self, message.metadata.id);
 				const from = message.metadata.from;
-				rendered.push(messageResult({ ...message, read_at: receipt.read_at }, names.get(from), aliases.get(from)));
+				const result = messageResult(message, names.get(from), aliases.get(from));
+				try {
+					const receipt = await store.markRead(self, message.metadata.id);
+					rendered.push({ ...result, read_at: receipt.read_at });
+				} catch {
+					// Publication can succeed and the final directory sync fail.
+					// Still return the validated body, never claim a confirmed read.
+					failed++;
+					rendered.push({ ...result, read_at: null, receipt_unconfirmed: true });
+				}
 			}
-			return toolResult({ messages: rendered });
+			if (failed) warnings.push(`Could not confirm ${failed} read receipt(s). Messages may be delivered again.`);
+			return toolResult({ ...(warnings.length ? { warnings } : {}), messages: rendered });
 		},
 	});
 

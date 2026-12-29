@@ -263,9 +263,20 @@ Inline messages record a read receipt when the receiving extension sends the
 custom notification. Reference messages record one when the recipient reads
 the inbox. The sender can optionally inspect
 `team_message_status(message_id=...)`; receipts do not wake the sender or start
-another model turn. The message file remains the
-durable record if native delivery fails; the recipient reports watcher errors in
-its Pi UI.
+another model turn. The message file remains the durable record if native
+delivery fails. Watcher errors appear in Pi or on stderr. A delivery failure
+does not invalidate a verified registration or prevent Worklist lookups.
+
+If a message or its receipt is damaged, `team_read_messages` returns the healthy
+messages and a `warnings` list. A targeted read or status check for the damaged
+record fails: its read status is unknown. The agent does not replay it or
+replace the receipt. If saving a receipt fails after a message was read, that
+message is returned with `receipt_unconfirmed: true` and may arrive again.
+
+Preserve both files before recovery. Restore a verified copy if available, or
+ask the sender to confirm what needs resending. Do not delete a receipt just to
+silence the warning: a missing receipt makes the message eligible for replay.
+After fixing a failed watcher, use `/reload` when the session is idle.
 
 ### Broadcasts and team membership
 

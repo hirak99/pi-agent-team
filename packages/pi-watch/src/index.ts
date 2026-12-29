@@ -155,6 +155,10 @@ export default function watchExtension(pi: ExtensionAPI) {
 
 	async function startDelivery(ctx: ExtensionContext): Promise<void> {
 		sessionId = ctx.sessionManager.getSessionId();
+		const report = (message: string) => {
+			if (ctx.hasUI) ctx.ui.notify(`Watch delivery error: ${message}`, "error");
+			else console.error(`[pi-watch] Watch delivery error: ${message}`);
+		};
 		delivery = new InboxDelivery(
 			outbox,
 			{
@@ -178,11 +182,11 @@ export default function watchExtension(pi: ExtensionAPI) {
 				});
 				// Acknowledge within the tracked delivery queue so reload teardown
 				// waits for the durable receipt before the next backlog scan.
-				await outbox.markRead(message.metadata.to ?? "", message.metadata.id).catch(() => undefined);
+				await outbox.markRead(message.metadata.to ?? "", message.metadata.id).catch(() => {
+					report("Could not confirm a read receipt. This alert may be delivered again.");
+				});
 			},
-			(error) => {
-				if (ctx.hasUI) ctx.ui.notify(`Watch delivery error: ${error.message}`, "error");
-			},
+			(error) => report(error.message),
 		);
 		await delivery.start(sessionId);
 	}

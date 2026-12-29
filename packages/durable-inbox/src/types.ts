@@ -42,6 +42,8 @@ export interface WriteMessageInput {
 }
 
 export interface ReadMessageOptions {
+	/** One bounded diagnostic for a partial scan. Single-message reads always fail closed. */
+	onIssue?: (error: Error) => void;
 	messageId?: string | undefined;
 	since?: string | undefined;
 	limit?: number | undefined;
