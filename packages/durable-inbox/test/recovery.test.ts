@@ -16,6 +16,27 @@ async function fixture(t: test.TestContext) {
 	return { store, dir, send };
 }
 
+test("reserved deliveries are exclusive, survive retries and never give a local UUID remote read authority", async (t) => {
+	const { store } = await fixture(t);
+	const from = randomUUID(), to = randomUUID(), id = randomUUID();
+	const metadata = { id, to, from, created_at: new Date().toISOString(), reply_to: null, channel: null,
+		origin: { machine: "other", name: "Ops/Agent", peer: "fixture" } };
+	await Promise.all(Array.from({ length: 8 }, () => store.receiveDirect(metadata, "hello")));
+	const [saved] = await store.readInbox(to);
+	assert.deepEqual(saved!.metadata, metadata);
+	const inode = (await stat(saved!.path)).ino;
+	const receipt = await store.markRead(to, id);
+	await store.receiveDirect(metadata, "hello");
+	await assert.rejects(store.receiveDirect(metadata, "something else"), /Conflicting/);
+	await assert.rejects(store.receiveDirect({ ...metadata, id: "../bad" }, "hello"), /Invalid/);
+	await assert.rejects(store.getMessageStatus(from, id), /only the sender/);
+	assert.equal((await stat(saved!.path)).ino, inode);
+	assert.equal((await store.readInbox(to))[0]!.read_at, receipt.read_at);
+	await rm(saved!.path);
+	await assert.rejects(store.receiveDirect(metadata, "hello"), /unreadable message/);
+	await assert.rejects(stat(saved!.path), { code: "ENOENT" });
+});
+
 test("a damaged pair and unknown receipts neither block nor falsely acknowledge the healthy backlog", async (t) => {
 	const { store, send } = await fixture(t);
 	const good = await send("healthy");

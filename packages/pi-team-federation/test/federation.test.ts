@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import test, { type TestContext } from "node:test";
+import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import team from "../../agentic-team/src/index.ts";
+import { TeamStore } from "../../agentic-team/src/store.ts";
+import { initialize, load } from "../src/config.ts";
+import { federation } from "../../agentic-team/src/federation.ts";
+import { serve, status } from "../src/gateway.ts";
+import { Router } from "../src/router.ts";
+
+async function until(check: () => boolean, description: string) {
+	for (let i = 0; i < 200; i++) {
+		if (check()) return;
+		await delay(30);
+	}
+	assert.fail(description);
+}
+
+async function port() {
+	const server = createServer();
+	await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	assert.ok(address && typeof address !== "string");
+	await new Promise<void>(resolve => server.close(() => resolve()));
+	return `127.0.0.1:${address.port}`;
+}
+
+async function fixture(t: TestContext) {
+	const base = await mkdtemp(join(tmpdir(), "fed-"));
+	const cleanup: Array<() => unknown> = [];
+	const saved = ["PI_TEAM_DIR", "PI_TEAM_CONSOLE", "PI_TEAM_AGENT", "PI_TEAM_AGENT_ID"].map(k => [k, process.env[k]] as const);
+	process.env.PI_TEAM_CONSOLE = "off";
+	t.after(async () => {
+		for (const close of cleanup.reverse()) await close();
+		for (const [key, value] of saved) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+		await rm(base, { recursive: true, force: true });
+	});
+	async function host(name: string) {
+		const root = join(base, name);
+		const dir = join(root, "federation");
+		const store = new TeamStore(root);
+		const register = (label: string) => store.register({ name: label, duties: "Private role", teams: ["private"], sessionId: randomUUID(),
+			cwd: root, pid: process.pid, transport: { type: "none" } });
+		const self = await register("Ops/Agent");
+		const hidden = await register("Private");
+		const tools = new Map<string, ToolDefinition>();
+		const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => Promise<void>>();
+		const notices: string[] = [];
+		const ctx = { cwd: root, hasUI: false, sessionManager: { getSessionId: () => self.session_id,
+			getBranch: () => [{ type: "custom", customType: "pi-agentic-team-registration", data: { agent_id: self.agent_id } }] } } as unknown as ExtensionContext;
+		process.env.PI_TEAM_DIR = root;
+		team({ registerMessageRenderer() {}, registerCommand() {}, registerTool(tool: ToolDefinition) { tools.set(tool.name, tool); },
+			on(event: string, callback: (event: unknown, ctx: ExtensionContext) => Promise<void>) { handlers.set(event, callback); },
+			sendMessage(m: { content: string }) { notices.push(m.content); },
+		} as unknown as ExtensionAPI);
+		await handlers.get("session_start")!({}, ctx);
+		cleanup.push(() => handlers.get("session_shutdown")!({ reason: "quit" }, ctx));
+		let gateway: Awaited<ReturnType<typeof serve>> | undefined;
+		function stop() { gateway?.close(); gateway = undefined; }
+		cleanup.push(stop);
+		return { name, root, dir, store, id: self.agent_id, hidden: hidden.agent_id, register, notices, stop,
+			async start() { gateway = await serve(root, 300, 600); },
+			online: () => gateway?.machines().some(m => !("is_self" in m) && m.status === "online") ?? false,
+			async call(tool: string, params: object = {}, fail = false) {
+				const answer = await tools.get(tool)!.execute("fixture", params, undefined, undefined, ctx as Parameters<ToolDefinition["execute"]>[4]);
+				assert.equal(!!(answer as { isError?: boolean }).isError, fail, JSON.stringify(answer.details));
+				return answer.details as Record<string, any>;
+			},
+			async config(data: object) { await writeFile(join(dir, "config.json"), JSON.stringify({ name, ...data })); },
+		};
+	}
+	const a = await host("alpha"), b = await host("beta");
+	const listen = await port();
+	async function pair() {
+		for (const h of [a, b]) initialize(h.root, h.name);
+		await copyFile(join(a.dir, "public.crt"), join(b.dir, "peers/alpha.crt"));
+		await copyFile(join(b.dir, "public.crt"), join(a.dir, "peers/beta.crt"));
+		await a.config({ listen, peers: { beta: { allow: [{ from: [b.id], to: a.id }] } } });
+		await b.config({ peers: { alpha: { connect: listen, allow: [b.id] } } });
+	}
+	async function start() {
+		await a.start(); await b.start();
+		await until(() => a.online() && b.online(), "mutual TLS connection");
+	}
+	return { a, b, pair, start, listen };
+}
+
+test("single machine needs no configuration; only configured implicit searches give a scope hint", async t => {
+	const { a, pair } = await fixture(t);
+	assert.deepEqual(await a.call("team_list_machines"), { machines: [{ name: "local", is_self: true, status: "online" }] });
+	assert.deepEqual(await a.call("team_search_agents", { pattern: "absent" }), { agents: [], truncated: false });
+	await pair();
+	for (const tool of ["team_list_agents", "team_search_agents"]) {
+		const params = tool === "team_list_agents" ? {} : { pattern: "Ops/Agent" };
+		assert.match((await a.call(tool, params)).note, /machine="\*"/);
+		const scoped = await a.call(tool, { ...params, machine: "alpha" });
+		assert.equal(scoped.note, undefined);
+		assert.equal(scoped.agents[0].machine, "alpha");
+		const all = await a.call(tool, { ...params, machine: "*" });
+		assert.deepEqual(all.unreachable, ["beta"]);
+		assert.ok(all.agents.length);
+	}
+	assert.equal((await a.call("team_send_message", { to: a.hidden, text: "local" })).persisted, true);
+	assert.equal((await a.call("team_list_machines")).machines[1].status, "unknown");
+});
+
+test("one connection: filtered discovery, reference, receipt, transparent inline reply and retries across restarts", async t => {
+	const { a, b, pair, start } = await fixture(t);
+	await pair(); await start();
+	assert.deepEqual(await status(a.root), [{ name: "alpha", is_self: true, status: "online" }, { name: "beta", status: "online" }]);
+	await assert.rejects(serve(a.root), /already running/);
+	const found = await a.call("team_search_agents", { pattern: "Ops/Agent", machine: "*" });
+	assert.deepEqual(found.agents.map((m: any) => [m.machine, m.agent_id]), [["alpha", a.id], ["beta", b.id]]);
+	assert.equal(found.agents[1].is_self, undefined);
+	assert.deepEqual((await b.call("team_list_agents", { machine: "alpha" })).agents,
+		[{ agent_id: a.id, name: "Ops/Agent", machine: "alpha", live: true }]);
+	const send = { machine: "beta", to: b.id, text: "reference body", delivery: "reference" };
+	const denied = await a.call("team_send_message", { ...send, to: b.hidden }, true);
+	assert.equal(denied.error, "recipient_unavailable");
+	assert.deepEqual(await b.store.readInbox(b.hidden), []);
+	const sent = await a.call("team_send_message", send);
+	assert.equal(sent.persisted, true);
+	await until(() => b.notices.length === 1, "reference notification");
+	assert.match(b.notices[0]!, /machine: alpha/);
+	assert.ok(!b.notices[0]!.includes(send.text));
+	const query = { machine: "beta", message_id: sent.message_id };
+	assert.equal((await a.call("team_message_status", query)).read, false);
+	const received = (await b.call("team_read_messages", { message_id: sent.message_id })).messages[0];
+	assert.equal(received.machine, "alpha"); assert.equal(received.from, a.id);
+	assert.equal(received.body.trim(), send.text);
+	assert.equal((await a.call("team_message_status", query)).read, true);
+	const reply = await b.call("team_reply", { reply_to: sent.message_id, text: "response" });
+	assert.equal(reply.machine, "alpha"); assert.equal(reply.to, a.id);
+	await until(() => a.notices.length === 1, "inline reply");
+	assert.match(a.notices[0]!, /machine: beta/); assert.match(a.notices[0]!, /response/);
+	assert.equal((await a.store.readInbox(a.id))[0]!.metadata.reply_to, sent.message_id);
+	b.stop(); await until(() => !a.online(), "peer goes offline");
+	assert.equal((await a.call("team_send_message", send, true)).error, "peer_offline");
+	assert.equal((await a.call("team_message_status", query, true)).read, null);
+	assert.deepEqual((await a.call("team_list_agents", { machine: "*" })).unreachable, ["beta"]);
+	a.stop(); await start();
+	const retry = { ...send, retry_of: sent.message_id };
+	assert.equal((await a.call("team_send_message", retry)).message_id, sent.message_id);
+	assert.equal((await a.call("team_send_message", { ...retry, text: "changed" }, true)).error, "conflicting_message_id");
+	assert.equal((await b.store.readInbox(b.id)).length, 1);
+	assert.equal(b.notices.length, 1);
+});
+
+test("ACL checks sender, current grants, and local outbound policy; stopped recipients retain mail", async t => {
+	const { a, b, pair, start, listen } = await fixture(t);
+	await pair();
+	const stopped = await b.register("Standby");
+	await b.store.deactivate(stopped.agent_id, stopped.instance_id);
+	await b.config({ peers: { alpha: { connect: listen, allow: [stopped.agent_id, { to: b.id, from: [a.hidden] }] } } });
+	await start();
+	const send = { machine: "beta", text: "store", to: stopped.agent_id };
+	assert.equal((await a.call("team_send_message", { ...send, to: b.id }, true)).error, "recipient_unavailable");
+	assert.equal((await a.call("team_send_message", send)).wake_status, "agent_offline");
+	assert.equal((await b.store.readInbox(stopped.agent_id)).length, 1);
+	a.stop(); b.stop();
+	await a.config({ listen, peers: { beta: { allow: [a.id], send: [] } } });
+	await start();
+	assert.deepEqual((await a.call("team_list_agents", { machine: "beta" })).agents, []);
+	assert.equal((await a.call("team_send_message", send, true)).error, "recipient_unavailable");
+});
+
+test("uncertain acknowledgement returns a usable ID, concurrent retries do not redeliver", async t => {
+	const { a, b, pair, start } = await fixture(t);
+	await pair(); await start();
+	const original = Router.prototype.receive;
+	const slow = t.mock.method(Router.prototype, "receive", async function(this: Router, ...args: Parameters<typeof original>) {
+		const result = await original.apply(this, args);
+		await delay(900);
+		return result;
+	});
+	const request = { machine: "alpha", to: a.id, text: "only once" };
+	const result = await b.call("team_send_message", request, true);
+	assert.equal(result.persisted, null); assert.equal(result.error, "delivery_unknown");
+	slow.mock.restore();
+	assert.equal((await b.call("team_message_status", { machine: "alpha", message_id: result.message_id })).read, false);
+	await Promise.all([1, 2, 3].map(() => b.call("team_send_message", { ...request, retry_of: result.message_id })));
+	assert.equal((await a.store.readInbox(a.id)).length, 1);
+	assert.equal(a.notices.length, 1);
+});
+
+test("status is sender-only, replies recheck grants, corrupt receipts are unknown, and no relay is possible", async t => {
+	const { a, b, pair, start, listen } = await fixture(t);
+	await pair(); await start();
+	const send = { machine: "beta", to: b.id, text: "ask" };
+	await assert.rejects(a.call("team_send_message", { ...send, machine: "*" }), /Unknown machine/);
+	await assert.rejects(a.call("team_send_message", { ...send, machine: "third" }), /Unknown machine/);
+	const result = await a.call("team_send_message", send);
+	const id = result.message_id;
+	const other = await a.store.getAgent(a.hidden);
+	const client = federation(a.root, () => ({ from: other.agent_id, instance: other.instance_id }));
+	assert.equal((await client.status("beta", id)).read, null);
+	assert.equal((await client.send({ ...send, retry_of: id })).error, "conflicting_message_id");
+	const stale = federation(a.root, () => ({ from: a.id, instance: randomUUID() }));
+	assert.equal((await stale.send(send)).error, "registration_unavailable");
+	a.stop(); b.stop();
+	await a.config({ listen, peers: { beta: { allow: [] } } });
+	await start();
+	const denied = await b.call("team_reply", { reply_to: id, text: "reply" }, true);
+	assert.equal(denied.error, "recipient_unavailable");
+	assert.deepEqual(await a.store.readInbox(a.id), []);
+	const [message] = await b.store.readInbox(b.id);
+	await writeFile(message!.path + ".read.json", "{}");
+	const status = await a.call("team_message_status", { machine: "beta", message_id: id }, true);
+	assert.equal(status.read, null);
+	assert.equal(status.error, "status_unknown");
+});
+
+test("a different certificate with the same name is not the paired machine", async t => {
+	const { a, b, pair, listen } = await fixture(t);
+	await pair();
+	const other = join(a.root, "other"); initialize(other, "beta");
+	await copyFile(join(other, "federation/public.crt"), join(a.dir, "peers/beta.crt"));
+	await a.start(); await b.start(); await delay(500);
+	assert.ok(!a.online() && !b.online());
+	assert.throws(() => initialize(a.root, "alpha"));
+	const config = JSON.parse(await readFile(join(a.dir, "config.json"), "utf8"));
+	await a.config({ ...config, listen: "0.0.0.0:9999" });
+	assert.throws(() => load(a.root), /127.0.0.1/);
+	await a.config({ listen, peers: { beta: { allow: [{ to: a.id, from: [] }] } } });
+	assert.throws(() => load(a.root), /UUID/);
+});

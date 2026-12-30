@@ -7,6 +7,7 @@ const SEARCH_TIMEOUT_MS = 1_000;
 
 type MatchField = "name" | "alias" | "agent_id";
 interface SearchableAgent {
+	machine?: string;
 	agent_id: string;
 	name: string;
 	alias?: string;
@@ -50,6 +51,7 @@ export async function searchAgents(agents: readonly SearchableAgent[], pattern: 
 				const agent = agents[index]!;
 				return {
 					agent_id: agent.agent_id,
+					...(agent.machine ? { machine: agent.machine } : {}),
 					name: agent.name,
 					...(agent.alias ? { alias: agent.alias } : {}),
 					...(agent.teams?.length ? { teams: agent.teams } : {}),

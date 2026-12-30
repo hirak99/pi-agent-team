@@ -168,6 +168,7 @@ lists again; earlier paths are not added back, but remain in the session file.
 | `team_register` | Register or reactivate the current session; optionally replace team memberships |
 | `team_update` | Partially update this agent's name, duties, or full replacement team list without changing identity |
 | `team_get_self_uuid` | Return this agent's persistent team UUID |
+| `team_list_machines` | List this machine (`is_self: true`) and its direct peers, if configured |
 | `team_get_self` | Return focused identity, role, instance, and liveness information |
 | `team_search_agents` | Find active registrations by regex on registered name, Console alias, or UUID; get team tags when present |
 | `team_list_agents` | Browse the roster for duties, teams, liveness, Console aliases, and reported model; optionally filter by `teams` or include inactive/archived entries |
@@ -222,12 +223,31 @@ need the new extension. They can reload independently: older sessions keep
 working, and offline agents or sessions that have not reported a model omit
 that field.
 
+### Agents on other machines
+
+No setup is needed for one machine. To connect another team, see
+[Pi Team Federation](../pi-team-federation/README.md). It works over one SSH
+forward and does not require Team Console.
+
+`team_search_agents` and `team_list_agents` default to local results. When
+peers are configured, a note reminds you of this. Use `machine: "*"` for all
+direct peers and this machine, or a machine name for one. A disconnected peer
+appears in `unreachable`. Remote discovery exposes only permitted names and
+UUIDs, plus liveness on roster listings. Aliases, team filters, hierarchy and
+archived registrations stay local.
+
+Use the returned `machine` and `agent_id` separately: pass `machine` and
+`to` to `team_send_message`. For remote status, pass `machine` and `message_id`
+from the send result to `team_message_status`. `team_reply` automatically uses
+the original machine. Unlike local sends, an online gateway can store messages
+for a stopped agent. A confirmed send is not a read receipt.
+
 ### Direct messages
 
 These are for agents writing to each other. For a script or other program, use
 [`pi-notify`](#notices-from-local-programs).
 
-A sender calls `team_send_message` with the recipient's team UUID and text. The
+For local delivery, call `team_send_message` with the recipient's team UUID and text. The
 extension first verifies that the recipient is active and live, then writes the
 message atomically and returns `wake_status: "queued"`. The recipient's
 in-process inbox watcher uses a visible custom `pi.sendMessage()` notification

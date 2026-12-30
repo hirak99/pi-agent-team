@@ -94,6 +94,7 @@ All of these are separate projects and are not installed by default. Review them
 
 ## Guides
 
+- [Connect teams on separate machines](packages/pi-team-federation/README.md) — direct messaging over SSH and outage monitoring from another host.
 - [Using Team Console](packages/pi-team-console/docs/using-the-console.md) — chat with agents, review work and get notifications on your phone.
 - [`pi-notify`](packages/agentic-team/README.md#notices-from-local-programs) — send notices to agents from local scripts and services.
 - [Team policies and guidelines](docs/team-policies.md) — leads, delegation, review, and access boundaries.

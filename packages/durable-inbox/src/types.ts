@@ -8,6 +8,8 @@ export interface MessageMetadata {
 	channel: string | null;
 	created_at: string;
 	reply_to: string | null;
+	/** Remote origin, set by the receiving gateway, never by local senders. */
+	origin?: { machine: string; peer: string; name: string };
 	delivery?: MessageDelivery;
 	/** Optional shared ID when this direct message is part of a broadcast. */
 	broadcast_id?: string;

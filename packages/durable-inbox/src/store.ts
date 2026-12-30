@@ -121,6 +121,7 @@ export function messageMarkdown(metadata: MessageMetadata, body: string): string
 		`channel: ${JSON.stringify(metadata.channel)}`,
 		`created_at: ${JSON.stringify(metadata.created_at)}`,
 		`reply_to: ${JSON.stringify(metadata.reply_to)}`,
+		...(metadata.origin ? [`origin: ${JSON.stringify(metadata.origin)}`] : []),
 		...(metadata.delivery ? [`delivery: ${JSON.stringify(metadata.delivery)}`] : []),
 		...(metadata.broadcast_id ? [`broadcast_id: ${JSON.stringify(metadata.broadcast_id)}`] : []),
 		...(metadata.teams ? [`teams: ${JSON.stringify(metadata.teams)}`] : []),
@@ -146,6 +147,7 @@ export function parseMessage(path: string, raw: string, readAt: string | null): 
 	if (!nonempty(metadata.id) || !nonempty(metadata.from) || !timestamp(metadata.created_at) ||
 		(metadata.delivery !== undefined && metadata.delivery !== "inline" && metadata.delivery !== "reference") ||
 		(metadata.reply_to != null && !nonempty(metadata.reply_to)) ||
+		(metadata.origin !== undefined && (!nonempty(metadata.origin?.machine) || !nonempty(metadata.origin?.peer) || !nonempty(metadata.origin?.name))) ||
 		(metadata.broadcast_id !== undefined && !nonempty(metadata.broadcast_id)) ||
 		![metadata.teams, metadata.agents].every((list) => list === undefined || (Array.isArray(list) && list.every(nonempty))) ||
 		!match[2].trim() || match[2].includes("\0")) throw new Error(`invalid message: ${path}`);
@@ -235,6 +237,30 @@ export class MessageStore {
 		return this.writeMessage(input, metadata, join(this.root, "inboxes", input.to, `${metadata.id}.md`));
 	}
 
+	/** Publish a previously reserved delivery ID exactly once, including after
+	 * a crash between linking the message and acknowledging its delivery. */
+	async receiveDirect(metadata: MessageMetadata & { to: string; origin: NonNullable<MessageMetadata["origin"]> }, body: string): Promise<void> {
+		for (const field of [metadata.id, metadata.to, metadata.from]) {
+			if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(field)) throw new Error("Invalid delivery ID");
+		}
+		requireText(body, "message", 100_000);
+		const path = join(this.root, "inboxes", metadata.to, `${metadata.id}.md`);
+		const raw = messageMarkdown(metadata, body);
+		if (metadata.channel !== null || !parseMessage(basename(path), raw, null).metadata.origin) throw new Error("Invalid delivery");
+		// A surviving receipt must not suppress a newly created message.
+		if (!(await exists(path)) && await this.readReceipt(path, metadata.to, metadata.id)) throw damaged("message", metadata.id);
+		try {
+			await publish(path, raw, true);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			const existing = await this.readMessage(path, metadata.to, metadata.id);
+			if (messageMarkdown(existing.metadata, existing.body.slice(0, -1)) !== raw || !existing.body.endsWith("\n")) {
+				throw new Error("Conflicting delivery ID");
+			}
+			await syncDirectory(dirname(path));
+		}
+	}
+
 	private async readReceipt(path: string, recipient: string, id: string): Promise<ReadReceipt | null> {
 		const file = `${path}.read.json`;
 		try {
@@ -261,7 +287,7 @@ export class MessageStore {
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") throw error;
 			throw damaged("message", id);
 		}
-		if (requester !== undefined && message.metadata.from !== requester) throw new Error("only the sender can inspect this message's read status");
+		if (requester !== undefined && (message.metadata.origin || message.metadata.from !== requester)) throw new Error("only the sender can inspect this message's read status");
 		message.read_at = (await this.readReceipt(path, recipient, id))?.read_at ?? null;
 		return message;
 	}

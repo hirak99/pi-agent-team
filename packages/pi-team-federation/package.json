@@ -1,0 +1,30 @@
+{
+  "name": "pi-team-federation",
+  "version": "0.1.0",
+  "description": "Direct, access-controlled messaging between Pi agent teams over private links",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "pi-team-federation": "bin/pi-team-federation.mjs" },
+  "files": ["bin", "src", "CHANGELOG.md"],
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "prepublishOnly": "grep -q \"^## $npm_package_version - \" CHANGELOG.md || { echo 'CHANGELOG.md has no entry for this version. See RELEASING.md.'; exit 1; }",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "check": "tsc --noEmit && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirak99/pi-agent-team.git",
+    "directory": "packages/pi-team-federation"
+  },
+  "dependencies": {
+    "jiti": "^2.7.0",
+    "pi-durable-inbox": "^0.2.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
+    "typescript": "^5.9.0"
+  }
+}

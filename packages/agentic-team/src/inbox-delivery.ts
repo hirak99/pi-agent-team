@@ -5,7 +5,7 @@ import { audienceLabel, formatInlineMessage, isTeamMessageId, teamSenderLabel } 
 import type { TeamStore } from "./store.ts";
 import type { AgentRegistration, TeamMessage } from "./types.ts";
 
-type TeamSender = AgentRegistration & { alias?: string };
+type TeamSender = Pick<AgentRegistration, "agent_id" | "name"> & { alias?: string };
 
 export type NativeMessageSender = (
 	prompt: string,
@@ -25,7 +25,9 @@ export async function resolveTeamSender(store: TeamStore, agentId: string): Prom
 function teamHooks(store: TeamStore) {
 	return {
 		async resolveSender(message: TeamMessage): Promise<TeamSender> {
-			const sender = await resolveTeamSender(store, message.metadata.from);
+			const { origin, from } = message.metadata;
+			if (origin) return { agent_id: from, name: `${origin.name} [machine: ${origin.machine}]` };
+			const sender = await resolveTeamSender(store, from);
 			if (sender.status === "deleted") return sender;
 			const alias = (await readConsoleAliases(store.root, [sender])).get(sender.agent_id);
 			return alias ? { ...sender, alias } : sender;

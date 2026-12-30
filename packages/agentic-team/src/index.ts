@@ -13,6 +13,7 @@ import { agentsInTeams, resolveAudience } from "./audience.ts";
 import { readConsoleAliases, readConsoleTeam } from "./console-alias.ts";
 import { dropFileListsForTeamAgents } from "./drop-file-lists/index.ts";
 import { hierarchyFields } from "./hierarchy.ts";
+import { federation } from "./federation.ts";
 import { IDENTITY_CHANGED_EVENT, RESOLVE_IDENTITY_EVENT, resolveIdentities, type ResolveIdentityRequest } from "./identity-events.ts";
 import { InboxDelivery, resolveTeamSender } from "./inbox-delivery.ts";
 import { createNoticeDelivery } from "./local-notices/delivery.ts";
@@ -91,7 +92,8 @@ function messageResult(message: TeamMessage, fromName?: string, fromAlias?: stri
 	return {
 		id: message.metadata.id,
 		from: message.metadata.from,
-		...(fromName ? { from_name: fromName } : {}),
+		...(message.metadata.origin ? { machine: message.metadata.origin.machine, from_name: message.metadata.origin.name }
+			: fromName ? { from_name: fromName } : {}),
 		...(fromAlias ? { from_alias: fromAlias } : {}),
 		to: message.metadata.to,
 		created_at: message.metadata.created_at,
@@ -117,6 +119,10 @@ export default function teamExtension(pi: ExtensionAPI) {
 	const envOwner = {};
 	let selfAgentId: string | undefined;
 	let selfInstanceId: string | undefined;
+	const network = federation(store.root, () => ({ from: selfAgentId, instance: selfInstanceId }));
+	const machine = Type.Optional(Type.String({ minLength: 1, maxLength: 63, description: "Machine name; omit for local." }));
+	const discoveryMachine = Type.Optional(Type.String({ minLength: 1, maxLength: 63, description: "Omit for local, give a machine name, or * for local and direct peers." }));
+	const retry = Type.Optional(Type.String({ description: "Remote only: retry an identical send with this previous message UUID." }));
 	let selfName: string | undefined;
 	let inboxDelivery: InboxDelivery | undefined;
 	let modelWrites = Promise.resolve();
@@ -632,6 +638,14 @@ export default function teamExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
+		name: "team_list_machines",
+		label: "List team machines",
+		description: "List this machine (is_self: true) and configured direct peers with gateway connection status.",
+		parameters: Type.Object({}),
+		async execute(_id, _params, signal) { return toolResult(await network.machines(signal)); },
+	});
+
+	pi.registerTool({
 		name: "team_search_agents",
 		label: "Search team agents",
 		description: `Find active team registrations by a case-insensitive JavaScript regular expression, tested separately against the registered name, Console alias when available, and agent UUID. Users can edit aliases in the Console, and aliases may change more often than registered names. Use | to search for alternatives. Returns matching fields, team tags when present, and UUIDs for addressing. A match for the calling agent includes is_self: true. Use team_list_agents instead for roster, liveness, model, or inactive/archived details. ${HIERARCHY_NOTE}`,
@@ -639,21 +653,24 @@ export default function teamExtension(pi: ExtensionAPI) {
 		promptGuidelines: ["Prefer team_search_agents for targeted lookup. If results are ambiguous, refine the pattern rather than guessing a recipient."],
 		executionMode: "sequential",
 		parameters: Type.Object({
+			machine: discoveryMachine,
 			pattern: Type.String({ minLength: 1, maxLength: MAX_SEARCH_PATTERN, description: "Regular expression source without /.../ delimiters, for example ^research|release. Case-insensitive, Unicode-aware." }),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_SEARCH_LIMIT, description: `Maximum results (default ${DEFAULT_SEARCH_LIMIT}). A truncated result means there were more matches.` })),
 		}),
 		async execute(_toolCallId, params, signal) {
-			const roster = await store.listAgents();
+			const scope = await network.discover(params.machine, signal);
+			const roster = scope.local ? await store.listAgents() : [];
 			const { aliases, reportsTo } = await readConsoleTeam(store.root, roster, signal);
 			const hierarchy = hierarchyFields(roster, aliases, reportsTo);
-			const result = await searchAgents(roster.map((agent) => {
-				const alias = aliases.get(agent.agent_id);
-				return alias ? { ...agent, alias } : agent;
-			}), params.pattern, params.limit, signal);
+			const local = roster.map(({ name, agent_id, teams }) => {
+				const alias = aliases.get(agent_id);
+				return { name, agent_id, ...(teams ? { teams } : {}), ...(alias ? { alias } : {}) };
+			});
+			const result = await searchAgents([...local, ...scope.remote], params.pattern, params.limit, signal);
 			return toolResult({
-				...result,
-				agents: result.agents.map((agent) => ({
-					...agent,
+				...result, ...scope.extra,
+				agents: result.agents.map((agent) => agent.machine ? agent : ({
+					...agent, ...scope.localFields,
 					...hierarchy.get(agent.agent_id),
 					...(agent.agent_id === selfAgentId ? { is_self: true } : {}),
 				})),
@@ -667,6 +684,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 		description: `Browse the team roster, mark this session's entry, and distinguish live, stale, inactive, and archived entries. Includes Console aliases when available and reported provider/model-id for live agents. Optionally list only the members of the given teams (any of them). Use team_search_agents for finding particular agents by name, alias, or UUID. ${HIERARCHY_NOTE}`,
 		promptSnippet: "Browse the team roster, optionally by team, including liveness and model information",
 		parameters: Type.Object({
+			machine: discoveryMachine,
 			teams: Type.Optional(Type.Array(Type.String({ description: "Team slug" }), {
 				description: "Only agents in any of these teams. Omit to list every agent. An empty list is invalid.",
 			})),
@@ -674,7 +692,9 @@ export default function teamExtension(pi: ExtensionAPI) {
 			include_archived: Type.Optional(Type.Boolean()),
 		}),
 		async execute(_toolCallId, params, signal) {
-			const everyone = await store.listAgents(params.include_inactive ?? false, params.include_archived ?? false);
+			const scope = await network.discover(params.machine, signal);
+			if (params.teams && (!scope.local || params.machine === "*")) throw new Error("Team membership filters are local only");
+			const everyone = scope.local ? await store.listAgents(params.include_inactive ?? false, params.include_archived ?? false) : [];
 			const agents = params.teams === undefined ? everyone : agentsInTeams(everyone, params.teams);
 			// Look up everyone: a team filter can leave out an agent's lead or the agents it leads.
 			const [roster, { aliases, reportsTo }] = await Promise.all([
@@ -683,15 +703,18 @@ export default function teamExtension(pi: ExtensionAPI) {
 			]);
 			const hierarchy = hierarchyFields(everyone.filter((agent) => agent.status === "active"), aliases, reportsTo);
 			return toolResult({
-				agents: roster.map((agent) => {
+				...scope.extra,
+				agents: [...roster.map((agent) => {
 					const alias = aliases.get(agent.agent_id);
+					const { is_self, ...summary } = agentSummary(agent);
 					return {
-						...agentSummary(agent),
+						...summary, ...scope.localFields,
+						...(is_self || params.machine === undefined ? { is_self } : {}),
 						...(alias ? { alias } : {}),
 						...(agent.live && agent.model ? { model: agent.model } : {}),
 						...hierarchy.get(agent.agent_id),
 					};
-				}),
+				}), ...scope.remote],
 			});
 		},
 	});
@@ -727,7 +750,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "team_send_message",
 		label: "Send team message",
-		description: "Persist a direct message for another active team agent and deliver a custom notification that steers a busy session or starts an idle follow-up turn without entering terminal input. Defaults to inline delivery; use reference delivery for sensitive content.",
+		description: "Persist a direct message for another team agent. Local recipients must be active and live. A remote gateway can store mail for an offline agent. A running recipient gets a steering or idle wake-up notification. Defaults to inline; use reference delivery for sensitive content.",
 		promptSnippet: "Send a durable direct message to another team agent",
 		promptGuidelines: [
 			"When a response to a direct team message is requested or useful, use team_reply with reply_to instead of addressing a new message manually.",
@@ -735,6 +758,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 			"Give a permanent teammate ownership and decisions, not batches of repetitive items such as labeling, judging or bulk review. Run those as fresh subagents, one context per assignment, with an explicit model, each writing machine-parseable output such as JSON to its own path.",
 		],
 		parameters: Type.Object({
+			machine, retry_of: retry,
 			to: Type.String({ description: "Recipient team agent UUID" }),
 			text: Type.String({ description: "Message body" }),
 			reply_to: Type.Optional(Type.String({ description: "Optional message UUID being replied to" })),
@@ -742,7 +766,13 @@ export default function teamExtension(pi: ExtensionAPI) {
 				description: "inline includes the body in the wake-up; reference sends only metadata and requires an inbox read (default inline)",
 			})),
 		}),
-		async execute(_toolCallId, params, _signal) {
+		async execute(_toolCallId, params, signal) {
+			if (params.machine !== undefined && !await network.isLocal(params.machine)) {
+				requireSelf();
+				const answer = await network.send({ ...params, machine: params.machine }, signal);
+				return toolResult(answer, !!answer.error);
+			}
+			if (params.retry_of !== undefined) throw new Error("retry_of is for remote messages only");
 			const message = await sendDirectMessage(params.to, params.text, params.reply_to, params.delivery ?? "inline");
 			return toolResult({ message_id: message.metadata.id, persisted: true, wake_status: "queued" });
 		},
@@ -827,13 +857,14 @@ export default function teamExtension(pi: ExtensionAPI) {
 			"Receipt alone does not require an acknowledgment. Watch notifications are not direct-reply requests.",
 		],
 		parameters: Type.Object({
+			retry_of: retry,
 			reply_to: Type.String({ description: "Direct message UUID addressed to this agent" }),
 			text: Type.String({ description: "Reply body" }),
 			delivery: Type.Optional(Type.Union([Type.Literal("inline"), Type.Literal("reference")], {
 				description: "inline includes the reply body in the wake-up; reference sends only metadata and requires an inbox read (default inline)",
 			})),
 		}),
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, signal) {
 			const self = requireSelf();
 			if (!isTeamMessageId(params.reply_to)) {
 				throw new Error("reply_to must identify a direct message addressed to this agent");
@@ -847,6 +878,11 @@ export default function teamExtension(pi: ExtensionAPI) {
 			if (!original || original.metadata.channel !== null || original.metadata.to !== self) {
 				throw new Error("reply_to must identify a direct message addressed to this agent");
 			}
+			if (original.metadata.origin) {
+				const answer = await network.send({ ...params, machine: original.metadata.origin.machine, to: original.metadata.from }, signal);
+				return toolResult(answer, !!answer.error);
+			}
+			if (params.retry_of !== undefined) throw new Error("retry_of is for remote messages only");
 			const message = await sendDirectMessage(
 				original.metadata.from,
 				params.text,
@@ -881,7 +917,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 			};
 			const self = requireSelf();
 			const messages = await store.readInbox(self, options);
-			const fromIds = [...new Set(messages.map((message) => message.metadata.from))];
+			const fromIds = [...new Set(messages.filter(m => !m.metadata.origin).map(m => m.metadata.from))];
 			// Missing sender metadata must not prevent reading an existing message.
 			const senders = (await Promise.all(fromIds.map((id) => resolveTeamSender(store, id).catch(() => undefined))))
 				.filter((sender) => sender !== undefined);
@@ -891,7 +927,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 			let failed = 0;
 			for (const message of messages) {
 				const from = message.metadata.from;
-				const result = messageResult(message, names.get(from), aliases.get(from));
+				const result = message.metadata.origin ? messageResult(message) : messageResult(message, names.get(from), aliases.get(from));
 				try {
 					const receipt = await store.markRead(self, message.metadata.id);
 					rendered.push({ ...result, read_at: receipt.read_at });
@@ -912,10 +948,16 @@ export default function teamExtension(pi: ExtensionAPI) {
 		label: "Check team message read status",
 		description: "Optionally check whether a direct message sent by this agent has been read. Does not notify or wake anyone.",
 		parameters: Type.Object({
-			message_id: Type.String({ description: "Direct message UUID returned by team_send_message, team_reply, or an individual team_broadcast delivery" }),
+			machine,
+			message_id: Type.String({ description: "Direct message UUID. For a remote send, also supply the machine from the send result." }),
 		}),
-		async execute(_toolCallId, params) {
-			return toolResult(await store.getMessageStatus(requireSelf(), params.message_id));
+		async execute(_toolCallId, params, signal) {
+			const self = requireSelf();
+			if (params.machine !== undefined && !await network.isLocal(params.machine)) {
+				const answer = await network.status(params.machine, params.message_id, signal);
+				return toolResult(answer, !!answer.error);
+			}
+			return toolResult(await store.getMessageStatus(self, params.message_id));
 		},
 	});
 }
