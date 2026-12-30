@@ -84,9 +84,9 @@ export class Notifications {
 	}
 }
 
-export function hasNotices(db: DatabaseSync, session: string): boolean {
+export function hasNotices(db: DatabaseSync, recipient: string): boolean {
 	return !!db.prepare(`SELECT 1 FROM notices WHERE recipient = ? AND delivered_at IS NULL AND
-		(lease_until IS NULL OR lease_until <= ?) LIMIT 1`).get(currentOwner(db, session).key, Date.now());
+		(lease_until IS NULL OR lease_until <= ?) LIMIT 1`).get(recipient, Date.now());
 }
 
 /** SQLite is the durable inbox for task events, independent of the team message/reply namespace.

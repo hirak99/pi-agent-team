@@ -41,13 +41,38 @@ open tasks you created, including delegated ones, use
   or filter by a list of team UUIDs. `createdBy` accepts the same filters. Use
   `status: "blocked"` to find blocked work, or `query` to search subjects and
   descriptions with a case-insensitive regular expression.
-- `TaskUpdate` changes just the fields you supply. Only a task's assignee can edit
-  it, with two exceptions that anyone may do on open work, one at a time: reassign it,
-  or add and remove prerequisites (`addBlockedBy`, `removeBlockedBy`). Completing or cancelling delegated work requires
+- `TaskUpdate` changes just the fields you supply. The assignee edits the task.
+  On open work, anyone can separately reassign it or change prerequisites
+  (`addBlockedBy`, `removeBlockedBy`). The assigner can also change the timer
+  alone. Completing or cancelling delegated work requires
   a `result` for the creator. For your own work the result is optional.
 - `TaskGet` retrieves a task by ID (for example `T#345`), even after it leaves
   the open list. Set `history: true` to see transitions. Use `TaskList` with
   `status: "completed"`, `"cancelled"`, or `"all"` to search older work.
+
+### Follow-up reminders
+
+New tasks remind their current assignee **every seven days** while open,
+including blocked tasks. Set `timer` to a whole number of minutes, hours, days
+or weeks, or `null` for no reminders. Existing tasks stay untimed unless you
+opt them in.
+
+```js
+TaskCreate({ subject: "Check the replacement shipment", timer: "12h" })
+TaskUpdate({ taskId: 345, timer: "2d" })
+TaskUpdate({ taskId: 345, timer: null })
+```
+
+The assignee or whoever last assigned the task can set the timer. Setting it
+restarts the countdown, as does reassignment or reopening. Other edits leave it
+alone. Completion and cancellation stop reminders. `TaskGet` shows `timer` and,
+when scheduled, `nextReminderAt`. `TaskList` stays compact.
+
+Reminders can wake an idle Pi session. Worklist groups tasks due together into
+one notification. If the assignee is offline, they get one catch-up when they
+return, not one per missed interval. No extra watch or service is required.
+
+### Task history and notifications
 
 Pi saves a task snapshot in the tool details when you create a task or update one you own. It records the
 subject, status, assignee and prerequisites at that moment. An update can also

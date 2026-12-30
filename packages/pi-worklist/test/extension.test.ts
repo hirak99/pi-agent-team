@@ -91,6 +91,51 @@ test("a loaded provider keeps every task name and the Console; Worklist never op
 	await headless.stop();
 });
 
+test("the idle notification loop batches reminders, waits for verified identity, and does not replay on resume", async t => {
+	const dir = await mkdtemp(join(tmpdir(), "worklist-reminders-"));
+	const prior = process.env.PI_WORKLIST_DIR;
+	process.env.PI_WORKLIST_DIR = dir;
+	t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.parse("2026-01-01T00:00:00Z") });
+	const app = instance("private-session");
+	t.after(async () => {
+		await app.stop();
+		if (prior === undefined) delete process.env.PI_WORKLIST_DIR;
+		else process.env.PI_WORKLIST_DIR = prior;
+		await rm(dir, { recursive: true, force: true });
+	});
+	const agent: Registration = { agentId: randomUUID(), sessionId: "private-session", status: "active", name: "Owner" };
+	let busy = false, lookups = 0;
+	app.events.on("pi-agentic-team:resolve:v1", data => {
+		lookups++;
+		const { respond } = data as { respond: (value: Promise<Resolution>) => void };
+		respond(busy ? Promise.reject(new Error("busy")) : Promise.resolve({ self: agent, agents: [] }));
+	});
+	const tick = async (ms: number) => {
+		t.mock.timers.tick(ms);
+		await new Promise<void>(resolve => setImmediate(resolve));
+	};
+	await app.start();
+	await app.call("TaskCreate", { subject: "Report", timer: "1m" });
+	await app.call("TaskCreate", { subject: "Receipt", timer: "1m" });
+	await app.call("TaskCreate", { subject: "Quiet", timer: null });
+	const initial = lookups;
+	await tick(58_500);
+	assert.equal(lookups, initial, "no registry reads for timers not due");
+	const log = t.mock.method(console, "error", () => undefined);
+	busy = true;
+	await tick(1500);
+	assert.equal(log.mock.callCount(), 1);
+	assert.deepEqual(app.notices, []);
+	busy = false;
+	await tick(1500);
+	assert.equal(app.notices.length, 1);
+	assert.match(app.notices[0]!, /Worklist update: ⏰.*Report.*Receipt/s);
+	assert.doesNotMatch(app.notices[0]!, /Quiet|private-session/);
+	await app.stop(); await app.start();
+	await tick(1500);
+	assert.equal(app.notices.length, 1);
+});
+
 test("registered-after-start sessions receive delegated work, show open-only summaries and resume without replay", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "worklist-extension-"));
 	const prior = process.env.PI_WORKLIST_DIR;

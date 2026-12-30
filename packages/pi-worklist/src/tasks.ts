@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Change, CreateOptions, Status, TaskDetail, UpdateOptions } from "./api.ts";
 import { destination, historicalPerson, person, type Owner, type Registration } from "./identity.ts";
 import { Notifications } from "./notifications.ts";
+import { DEFAULT_TIMER, isAssigner, setTimer, timerDetail } from "./timers.ts";
 
 export interface Row {
 	id: number;
@@ -103,7 +104,9 @@ export class ChangeSet {
 		const { added } = changeLinks(this.db, id, options.blockedBy);
 		const current = task(this.db, id);
 		const blockers = unresolved(this.db, id);
-		this.record(id, "created", { subject: current.subject, assigneeKey: assignee.key, assigneeName: assignee.name,
+		const timer = options.timer === undefined ? DEFAULT_TIMER : options.timer;
+		setTimer(this.db, id, timer, this.now);
+		this.record(id, "created", { subject: current.subject, timer, assigneeKey: assignee.key, assigneeName: assignee.name,
 			assigneeSession: assignee.session, status: "pending", blockedBy: added });
 		this.notices.assignment(current, undefined, blockers);
 		if (added.length) this.notices.dependencies(current, added.map((other) => task(this.db, other)), [], blockers, false);
@@ -120,8 +123,9 @@ export class ChangeSet {
 			// Anyone may reassign open work, or change which tasks it waits on. Both are told to its assignee, and neither is combined with the other.
 			const reassignOnly = fields.every((key) => key === "assignee");
 			const dependenciesOnly = fields.every((key) => key === "addBlockedBy" || key === "removeBlockedBy");
-			if (!open(previous.status) || !(reassignOnly || dependenciesOnly)) {
-				throw new Error(`Only the assignee can edit T#${id}. Reassign open work or change its prerequisites separately first.`);
+			const timerOnly = fields.every(key => key === "timer") && isAssigner(this.db, id, previous.creator, this.actor);
+			if (!open(previous.status) || !(reassignOnly || dependenciesOnly || timerOnly)) {
+				throw new Error(`Only the assignee can edit T#${id}. Change assignment or prerequisites separately on open work. The assigner can also change the timer alone.`);
 			}
 		}
 		const nextStatus = options.status ?? previous.status;
@@ -162,6 +166,10 @@ export class ChangeSet {
 			this.record(id, reopening ? "reopened" : nextStatus, { from: previous.status, status: nextStatus, ...(result ? { result } : {}) });
 		}
 		const current = task(this.db, id);
+		if (options.timer !== undefined) {
+			setTimer(this.db, id, options.timer, open(nextStatus) ? this.now : null);
+			this.record(id, "timer", { timer: options.timer });
+		}
 		if (closing) this.notices.closed(current);
 		if (open(nextStatus)) {
 			const after = unresolved(this.db, id);
@@ -210,7 +218,7 @@ export function detail(db: DatabaseSync, actor: Owner, id: number, withHistory: 
 	const row = task(db, id);
 	const blockedBy = dependencies(db, id), blocks = dependents(db, id), unresolvedBlockers = unresolved(db, id);
 	const output: TaskDetail = {
-		id, subject: row.subject, status: row.status, createdAt: row.created_at,
+		id, subject: row.subject, status: row.status, createdAt: row.created_at, ...timerDetail(db, id),
 		createdBy: person(db, row.creator, actor), assignee: person(db, row.assignee, actor),
 		...(row.description ? { description: row.description } : {}),
 		...(row.started_at ? { startedAt: row.started_at } : {}),

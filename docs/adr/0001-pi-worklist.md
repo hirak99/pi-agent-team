@@ -76,10 +76,10 @@ an open task by its task ID using `assignee: "self"`.
 
 | Tool | Ordinary use | Additional capabilities |
 | --- | --- | --- |
-| `TaskCreate` | Require a subject; default to pending and self-assigned. Return `Created T#345.` | Optional description, one assignee, and `blockedBy` task IDs. |
+| `TaskCreate` | Require a subject; default to pending and self-assigned. Return `Created T#345.` | Optional description, one assignee, `timer` and `blockedBy` task IDs. |
 | `TaskList` | List the caller's open tasks, one line each: ID, state, subject, and unresolved blocker IDs when relevant. | Filter and page results. Include assignee labels when comparing agents. |
-| `TaskGet` | Inspect any task by ID, including completed or cancelled work. Return structured JSON. | Include description, attribution, timestamps, result, dependencies, unresolved blockers, and reverse links. `history: true` requests events. Omit absent fields. |
-| `TaskUpdate` | Patch just the supplied fields by task ID. Return a short confirmation, not a task dump. | Edit text, reassign, change status, supply a result, or use `addBlockedBy` / `removeBlockedBy`. |
+| `TaskGet` | Inspect any task by ID, including completed or cancelled work. Return structured JSON. | Include description, attribution, timestamps, timer, next reminder, result, dependencies, unresolved blockers and reverse links. `history: true` requests events. Omit absent fields. |
+| `TaskUpdate` | Patch just the supplied fields by task ID. Return a short confirmation, not a task dump. | Edit text, reassign, set a timer, change status, supply a result, or use `addBlockedBy` / `removeBlockedBy`. |
 
 No preliminary `TaskGet` is required. Check ownership and apply a patch to the
 latest record in one transaction. Return an actionable error if it can't be
@@ -109,16 +109,16 @@ closed. Remove closed tasks from **all standard views** immediately, including
 records, relationships and events. No deletion command or automatic cleanup.
 Reopen by setting an open status; preserve prior outcomes in history.
 
-Only the current assignee edits the task. Anyone can assign a new task or
+The current assignee edits the task. Anyone can assign a new task or
 reassign an open task. Evaluate rights **before** applying the patch: a
 non-owner can take ownership but cannot also edit or complete the task in that
 same call. Anyone may also add or remove prerequisites of an open task, because
 coordination needs one agent to say that its work comes first (see
-[Dependencies and notifications](#dependencies-and-notifications)). That is the
-only edit open to a non-owner besides reassignment, it is never combined with
-reassignment or another field, and `blocks` is not an input: the edit always
-goes on the waiting task. A stale update must not overwrite unrelated fields or
-bypass an intervening reassignment.
+[Dependencies and notifications](#dependencies-and-notifications)). `blocks` is
+not an input: edit the waiting task. The current assigner (creator until a
+handoff, then the actor who reassigned it) may also set or disable the timer
+on open work. A non-owner must make each kind of edit separately. A stale
+update must not overwrite unrelated fields or bypass a handoff.
 
 To complete or cancel a delegated task, include a nonempty `result` describing
 the outcome or reason. It is optional for personal work. Compare the creator
@@ -137,6 +137,7 @@ Resolving a dependency does not start work automatically.
 | Event | Who should hear about it? |
 | --- | --- |
 | Personal creation or ordinary edits | Nobody. |
+| Follow-up timer due | Current assignee, including for personal and blocked work. Batch simultaneous reminders. |
 | Create for another agent | New assignee. Include outstanding blockers, if any. |
 | Reassign open work | New and previous assignees, excluding the actor. |
 | Complete or cancel delegated work | Creator, with the result. |
@@ -151,6 +152,15 @@ readiness notice. Finishing the second generates one. Repeating that update
 must not notify again. If a prerequisite reopens and completes again, that is
 a new readiness transition. Combine notices from one operation for the same
 recipient where sensible.
+
+New tasks default to `timer: "7d"`; `null` disables it. Do not backfill older
+work. A timer is a durable deadline, not a queue of missed intervals. Use the
+existing recipient's notification loop to claim due tasks under a short lease,
+then restart the interval on dispatch. No per-task background job, new tool or
+extra list fields. `TaskGet` shows the period and next deadline. Reset on an
+explicit timer update, reassignment or reopening; stop on closure. Resetting or
+stopping the timer invalidates an outstanding claim. Reminder delivery is not
+a task edit and must not make a dormant task look recently updated.
 
 Record notification intent in the same transaction as the change. Deliver
 after commit, using the existing [durable inbox](../../packages/durable-inbox/README.md)

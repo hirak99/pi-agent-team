@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { DEFAULT_TIMER, intervalMs } from "./timers.ts";
 
 import type { Change, CreateOptions, ListOptions, TaskDetail, TaskSummary, UpdateOptions, Worklist } from "./api.ts";
 
@@ -14,12 +15,14 @@ const taskId = Type.Union([
 ], { description: "Task ID, e.g. 123 or T#123" });
 const statuses = ["pending", "in_progress", "completed", "cancelled"] as const;
 const subject = Type.String({ minLength: 1 });
+const timer = (description: string) => Type.Optional(Type.Union([Type.Null(), Type.String()], { description }));
 
 const createParams = Type.Object({
 	subject,
 	description: Type.Optional(Type.String()),
 	assignee: Type.Optional(assignment),
 	blockedBy: Type.Optional(Type.Array(taskId)),
+	timer: timer(`Repeat assignee reminders (30m, 12h, 2d, 1w; default ${DEFAULT_TIMER}; null disables).`),
 }, { additionalProperties: false });
 
 const listParams = Type.Object({
@@ -45,6 +48,7 @@ const updateParams = Type.Object({
 	result: Type.Optional(Type.String()),
 	addBlockedBy: Type.Optional(Type.Array(taskId)),
 	removeBlockedBy: Type.Optional(Type.Array(taskId)),
+	timer: timer("Reset reminders (30m, 12h, 2d, 1w) or null to disable. Assigner may edit this alone."),
 }, { additionalProperties: false });
 
 function parseId(value: unknown, field = "taskId"): number {
@@ -86,6 +90,7 @@ function beforeCoercion<T>(check: (params: T) => unknown): (args: unknown) => T 
 
 function createOptions({ blockedBy, ...rest }: Static<typeof createParams>): CreateOptions {
 	checkAssignment(rest.assignee);
+	if (rest.timer != null) intervalMs(rest.timer);
 	return { ...rest, ...(blockedBy === undefined ? {} : { blockedBy: parseIds(blockedBy, "blockedBy") }) };
 }
 
@@ -101,6 +106,7 @@ function getId(params: Static<typeof getParams>): number {
 
 function updateOptions({ taskId, addBlockedBy, removeBlockedBy, ...rest }: Static<typeof updateParams>): UpdateOptions {
 	checkAssignment(rest.assignee);
+	if (rest.timer != null) intervalMs(rest.timer);
 	return {
 		...rest,
 		taskId: parseId(taskId),
@@ -190,7 +196,7 @@ export function registerWorklistTools(pi: ExtensionAPI, getWorklist: (ctx: Exten
 	pi.registerTool({
 		name: "TaskUpdate",
 		label: "Update task",
-		description: "Patch supplied fields without calling TaskGet first. Assigning to another agent notifies them with the description and can wake an idle session; no separate message is needed. Any agent may add or remove prerequisites (addBlockedBy/removeBlockedBy) on an open task; the task's assignee and the assignees of its open prerequisites are notified, which can wake them. Other edits are assignee-only. Include a nonempty result to complete or cancel delegated work.",
+		description: "Patch supplied fields without calling TaskGet first. Assigning to another agent notifies them with the description and can wake an idle session; no separate message is needed. Any agent may add or remove prerequisites (addBlockedBy/removeBlockedBy) on an open task; the task's assignee and the assignees of its open prerequisites are notified, which can wake them. Except for the timer and reassignment, other edits are assignee-only. Include a nonempty result to complete or cancel delegated work.",
 		promptGuidelines: [BRIEF_GUIDELINE],
 		parameters: updateParams,
 		prepareArguments: beforeCoercion(updateOptions),

@@ -27,9 +27,8 @@ export function openDatabase(path: string): DatabaseSync {
 		db.exec("PRAGMA busy_timeout = 3000; PRAGMA foreign_keys = ON");
 		transaction(db, () => {
 			const version = db.prepare("PRAGMA user_version").get()!.user_version;
-			if (version === 1) return;
-			if (version !== 0) throw new Error("Unsupported worklist database version. Update pi-worklist.");
-			db.exec(`
+			if (version !== 0 && version !== 1) throw new Error("Unsupported worklist database version. Update pi-worklist.");
+			if (version === 0) db.exec(`
 				CREATE TABLE bindings (
 					id INTEGER PRIMARY KEY, session TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL,
 					since TEXT NOT NULL, until TEXT, through_event INTEGER NOT NULL
@@ -71,6 +70,25 @@ export function openDatabase(path: string): DatabaseSync {
 				) STRICT;
 				CREATE INDEX pending_notices ON notices(recipient, id) WHERE delivered_at IS NULL;
 				PRAGMA user_version = 1;
+			`);
+			// Additive v1 extension: no backfill. Older sessions still write the
+			// same transition events, so their handoffs and closures also take
+			// effect immediately without mistaking identity adoption for a handoff.
+			db.exec(`
+				CREATE TABLE IF NOT EXISTS task_timers (
+					task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+					period TEXT NOT NULL, interval_ms INTEGER NOT NULL CHECK(interval_ms > 0),
+					due INTEGER, lease TEXT, lease_until INTEGER
+				) STRICT;
+				CREATE INDEX IF NOT EXISTS due_timers ON task_timers(due) WHERE due IS NOT NULL;
+				CREATE INDEX IF NOT EXISTS leased_timers ON task_timers(lease) WHERE lease IS NOT NULL;
+				CREATE TRIGGER IF NOT EXISTS timer_transition AFTER INSERT ON events
+				WHEN NEW.kind IN ('assigned','reopened','completed','cancelled') BEGIN
+					UPDATE task_timers SET lease = NULL, lease_until = NULL,
+						due = CASE WHEN NEW.kind IN ('assigned','reopened')
+							THEN round(unixepoch(NEW.at, 'subsec') * 1000) + interval_ms END
+					WHERE task = NEW.task;
+				END;
 			`);
 		});
 		return db;

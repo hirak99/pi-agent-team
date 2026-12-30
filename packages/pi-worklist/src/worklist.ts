@@ -5,6 +5,7 @@ import { bindingStamp, currentOwner, reconcile, type Resolver } from "./identity
 import { drainNotices, hasNotices } from "./notifications.ts";
 import { consoleSummary, listTasks } from "./query.ts";
 import { ChangeSet, detail } from "./tasks.ts";
+import { drainReminders, hasReminders } from "./timers.ts";
 
 /** One session per handle. Resolve the optional team integration outside SQLite transactions. */
 export class LocalWorklist implements Worklist {
@@ -96,14 +97,18 @@ export class LocalWorklist implements Worklist {
 		const row = this.db.prepare("SELECT data_version, total_changes() AS local FROM pragma_data_version").get()!;
 		return `${row.data_version}:${row.local}`;
 	}
-	async drain(send: (id: number, body: string) => void): Promise<void> {
-		if (this.delivering || this.closed || !hasNotices(this.db, this.session)) return;
+	async drain(send: (id: number | string, body: string) => void): Promise<void> {
+		if (this.delivering || this.closed) return;
+		const recipient = currentOwner(this.db, this.session).key;
+		const mail = hasNotices(this.db, recipient);
+		if (!mail && !hasReminders(this.db, recipient, Date.now())) return;
 		this.delivering = true;
 		try {
 			// Revalidate a moved or replaced registration before claiming its deliveries.
 			// Idle sessions without mail do not need a registry read or SQLite write lock.
 			await this.refreshIdentity();
-			if (!this.closed) drainNotices(this.db, this.session, send);
+			if (!this.closed && mail) drainNotices(this.db, this.session, send);
+			if (!this.closed) drainReminders(this.db, this.session, send);
 		} finally { this.delivering = false; }
 	}
 }

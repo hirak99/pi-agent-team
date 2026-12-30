@@ -18,6 +18,7 @@ const detail: TaskDetail = {
 	assignee: self,
 	createdBy: peer,
 	createdAt: "2026-01-01T00:00:00Z",
+	timer: null,
 	cancelledAt: "2026-01-01T01:00:00Z",
 	cancelledBy: self,
 	result: "No longer needed",
@@ -102,6 +103,21 @@ test("TaskCreate and TaskUpdate normalize references and send only the supplied 
 	await call("TaskUpdate", { taskId: 8, description: "", result: "No longer needed", status: "cancelled" });
 	assert.deepEqual(service.update.mock.calls[1]?.arguments, [{ taskId: 8, description: "", result: "No longer needed", status: "cancelled" }]);
 	assert.equal(service.get.mock.callCount(), 0);
+});
+
+test("timer is optional and nullable on writes; invalid inputs cannot be coerced to null", async () => {
+	const { tool, service, call } = fixture();
+	for (const [name, base] of [["TaskCreate", { subject: "Review" }], ["TaskUpdate", { taskId: 7 }]] as const) {
+		for (const timer of [null, "30m", "12h", "2d", "1w"]) {
+			assert.ok(Value.Check(tool(name).parameters, { ...base, timer }));
+			await call(name, { ...base, timer });
+			const method = name === "TaskCreate" ? service.create : service.update;
+			assert.deepEqual(method.mock.calls.at(-1)?.arguments, [{ ...base, timer }]);
+		}
+		for (const timer of [false, 0, 1, "", "0m", "1s", "1.5h", "-5d", "3d 4h", "9999999999999w", ["1m"]]) {
+			await assert.rejects(call(name, { ...base, timer }), /timer:/);
+		}
+	}
 });
 
 test("TaskList forwards filters and cursors, and shows one line per task", async () => {

@@ -41,6 +41,165 @@ async function notices(owner: LocalWorklist) {
 	return bodies;
 }
 
+const minute = 60_000;
+const clock = Date.parse("2026-01-01T12:00:00.123Z");
+const at = (minutes: number) => new Date(clock + minutes * minute).toISOString();
+
+test("new timers default to seven days; edits leave them alone, explicit reset restarts, null disables", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session } = fixture(t);
+	const a = session("solo");
+	await a.create({ subject: "Default" });
+	await a.create({ subject: "Off", timer: null });
+	const task = await a.get(1);
+	assert.equal(task.timer, "7d"); assert.equal(task.nextReminderAt, at(7 * 1440));
+	assert.equal((await a.get(2)).timer, null); assert.ok(!("nextReminderAt" in await a.get(2)));
+	assert.doesNotMatch(JSON.stringify(await a.list()), /timer|nextReminderAt/);
+	t.mock.timers.tick(minute);
+	await a.update({ taskId: 1, subject: "Edited", status: "in_progress" });
+	assert.equal((await a.get(1)).nextReminderAt, task.nextReminderAt);
+	await a.update({ taskId: 1, timer: "2w" });
+	assert.equal((await a.get(1)).nextReminderAt, at(1 + 14 * 1440));
+	await a.update({ taskId: 1, timer: "1m" });
+	t.mock.timers.tick(minute - 1);
+	assert.deepEqual(await notices(a), []);
+	await a.update({ taskId: 1, timer: "1m" });
+	t.mock.timers.tick(1);
+	assert.deepEqual(await notices(a), []);
+	await a.update({ taskId: 1, timer: null });
+	t.mock.timers.tick(30 * 1440 * minute);
+	assert.deepEqual(await notices(a), []);
+	assert.deepEqual((await a.get(1, true)).history?.filter(e => "timer" in e).map(e => e.timer), ["7d", "2w", "1m", "1m", null]);
+	await assert.rejects(a.create({ subject: "Bad", timer: "0m" }), /timer:/);
+	await assert.rejects(a.update({ taskId: 1, timer: "1x", subject: "Rollback" }), /timer:/);
+	assert.equal((await a.get(1)).subject, "Edited"); assert.equal((await a.list()).tasks.length, 2);
+});
+
+test("offline intervals coalesce by assignee; blocked and in-progress work repeat, closures pause until reopen", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session } = fixture(t);
+	const a = session("a"), b = session("b");
+	await a.create({ subject: "First", timer: "30m" });
+	await a.create({ subject: "Waiting", description: "Not in reminder", timer: "1h", blockedBy: [1] });
+	await a.update({ taskId: 1, status: "in_progress" });
+	await b.create({ subject: "Someone else", timer: "1h" });
+	a.close();
+	t.mock.timers.tick(750 * minute);
+	const resumed = session("a");
+	const all = (await Promise.all([notices(resumed), notices(session("a"))])).flat();
+	assert.equal(all.length, 1); assert.match(all[0]!, /T#1 — First.*30m.*T#2 — Waiting.*1h/s);
+	assert.doesNotMatch(all[0]!, /Not in reminder|Someone else/);
+	assert.equal((await resumed.get(1)).nextReminderAt, at(780));
+	assert.equal((await resumed.get(2)).nextReminderAt, at(810));
+	assert.deepEqual(await notices(resumed), []);
+	assert.match((await notices(b))[0]!, /T#3/);
+	t.mock.timers.tick(30 * minute);
+	const repeated = await notices(resumed);
+	assert.equal(repeated.length, 1); assert.match(repeated[0]!, /First/); assert.doesNotMatch(repeated[0]!, /Waiting/);
+	await resumed.update({ taskId: 2, status: "cancelled" });
+	await resumed.update({ taskId: 1, status: "completed" });
+	assert.equal((await resumed.get(1)).nextReminderAt, undefined);
+	t.mock.timers.tick(120 * minute);
+	assert.deepEqual(await notices(resumed), []);
+	await resumed.update({ taskId: 2, status: "pending" });
+	assert.equal((await resumed.get(2)).nextReminderAt, at(960));
+	t.mock.timers.tick(60 * minute);
+	assert.match((await notices(resumed))[0]!, /Waiting/);
+});
+
+test("only the current assigner can separately change a delegate's timer; reassignment resets the deadline and authority", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session, register } = fixture(t);
+	const lead = register("a", "Lead"), worker = register("b", "Worker"), other = register("c", "Other");
+	const a = session("a", true), b = session("b", true), c = session("c", true);
+	await Promise.all([a.refreshIdentity(), b.refreshIdentity(), c.refreshIdentity()]);
+	await a.create({ subject: "Review", description: "Brief", assignee: worker.agentId });
+	assert.equal((await notices(b)).length, 1);
+	const change = await a.update({ taskId: 1, timer: "1m" });
+	assert.deepEqual(change, { id: 1 });
+	await assert.rejects(a.update({ taskId: 1, timer: null, subject: "No" }), /Only the assignee/);
+	await assert.rejects(c.update({ taskId: 1, timer: null }), /Only the assignee/);
+	t.mock.timers.tick(minute);
+	await b.update({ taskId: 1, assignee: other.agentId });
+	assert.equal((await c.get(1)).nextReminderAt, at(2));
+	assert.deepEqual(await notices(b), []);
+	assert.equal((await notices(c)).length, 1, "only the assignment, no overdue reminder");
+	await assert.rejects(a.update({ taskId: 1, timer: null }), /Only the assignee/);
+	await b.update({ taskId: 1, timer: "2m" });
+	await c.update({ taskId: 1, timer: "1m", description: "Current" });
+	t.mock.timers.tick(minute);
+	assert.match((await notices(c))[0]!, /Review/);
+	assert.deepEqual(await notices(b), []); assert.deepEqual(await notices(a), []);
+	await c.update({ taskId: 1, status: "completed", result: "Done" });
+	await assert.rejects(b.update({ taskId: 1, timer: null }), /Only the assignee/);
+	assert.equal((await c.get(1)).createdBy.agentId, lead.agentId);
+});
+
+test("large overdue batches are bounded, identify overflow and do not generate a burst", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session } = fixture(t);
+	const owner = session("solo");
+	for (let i = 1; i <= 102; i++) await owner.create({ subject: "📝".repeat(200), timer: "1m" });
+	t.mock.timers.tick(minute);
+	const batch = await notices(owner);
+	assert.equal(batch.length, 1);
+	assert.match(batch[0]!, /Also due: T#21, .*T#100\.\nAnd 2 more/);
+	assert.ok(Buffer.byteLength(batch[0]!) < 16_384);
+	assert.deepEqual(await notices(owner), []);
+	assert.equal((await owner.get(102)).nextReminderAt, at(2));
+});
+
+test("a failed reminder stays due; leases expire and resets or closure supersede old delivery", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session, path } = fixture(t);
+	const a = session("a");
+	await a.create({ subject: "Reminder", timer: "1m" });
+	t.mock.timers.tick(minute);
+	await assert.rejects(a.drain(() => { throw new Error("not ready"); }), /not ready/);
+	assert.equal((await a.get(1)).nextReminderAt, at(1));
+	const db = new DatabaseSync(path);
+	try {
+		db.prepare("UPDATE task_timers SET lease = 'abandoned', lease_until = ?").run(Date.now() + 30_000);
+		assert.deepEqual(await notices(a), []);
+		t.mock.timers.tick(30_000);
+		await a.drain(() => db.exec("UPDATE task_timers SET lease = NULL, lease_until = NULL, due = 123"));
+		assert.equal((await a.get(1)).nextReminderAt, new Date(123).toISOString(), "stale acknowledgment cannot override a reset");
+		await a.update({ taskId: 1, status: "completed" });
+		assert.deepEqual(await notices(a), []);
+	} finally { db.close(); }
+});
+
+test("a timer follows registration adoption and a session move without resetting or waking the old owner", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session, register } = fixture(t);
+	const solo = session("before", true);
+	await solo.create({ subject: "Follow", timer: "1m" });
+	t.mock.timers.tick(minute / 2);
+	const agent = register("before", "Agent");
+	await solo.refreshIdentity();
+	assert.equal((await solo.get(1)).nextReminderAt, at(1));
+	agent.sessionId = "after";
+	t.mock.timers.tick(minute / 2);
+	assert.deepEqual(await notices(solo), []);
+	const next = session("after", true);
+	await next.refreshIdentity();
+	assert.match((await notices(next))[0]!, /Follow/);
+	assert.deepEqual(await notices(solo), []);
+});
+
+test("an existing v1 database opens without backfilling timers; legacy work can opt in", async t => {
+	const { session, path } = fixture(t);
+	const before = session("a");
+	await before.create({ subject: "Legacy" }); before.close();
+	const db = new DatabaseSync(path);
+	try { db.exec("DROP TRIGGER timer_transition; DROP TABLE task_timers"); } finally { db.close(); }
+	const after = session("a");
+	assert.equal((await after.get(1)).timer, null);
+	await after.update({ taskId: 1, timer: "12h" });
+	assert.equal((await after.get(1)).timer, "12h");
+	assert.equal((await after.get((await after.create({ subject: "New" })).id)).timer, "7d");
+});
+
 test("Console totals partition all open tasks, including blocked work beyond the first 20", async (t) => {
 	const { session } = fixture(t);
 	const owner = session("owner"), peer = session("peer");

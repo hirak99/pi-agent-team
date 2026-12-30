@@ -11,12 +11,14 @@ export interface ListOptions {
 }
 export interface CreateOptions {
 	subject: string;
+	timer?: string | null;
 	description?: string;
 	assignee?: string;
 	blockedBy?: number[];
 }
 export interface UpdateOptions {
 	taskId: number;
+	timer?: string | null;
 	subject?: string;
 	description?: string;
 	assignee?: string;
@@ -42,6 +44,8 @@ export interface TaskDetail extends TaskSummary {
 	assignee: Person;
 	createdBy: Person;
 	createdAt: string;
+	timer: string | null;
+	nextReminderAt?: string;
 	description?: string;
 	startedAt?: string;
 	completedAt?: string;
