@@ -8,6 +8,7 @@ then the code.
 | --- | --- |
 | [`getting-started`](getting-started/README.md) | Your first agent and how it grows into a team |
 | [`setup`](setup/README.md) | Which extensions to use and why, and naming conventions |
+| [`federation-pairing`](federation-pairing/README.md) | Have an agent pair two machines over existing SSH and restrict which agents can communicate |
 | [`usage-meters`](usage-meters/README.md) | Show Claude or Kimi subscription usage as a chip in the Team Console |
 | [`team-tooling`](team-tooling/README.md) | `team-agent`: start, stop, clone and delete agents, and bring them back after a reboot |
 | [`session-trim`](session-trim/README.md) | Shrink a long-running agent's session file to what it needs to continue |

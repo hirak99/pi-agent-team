@@ -11,6 +11,10 @@ on the main host can send an alert.
 
 On one machine, install nothing extra. Local messaging does not use the gateway.
 
+**Already have SSH access?** Ask an agent to follow the
+[SSH pairing recipe](../../recipes/federation-pairing/README.md). Just name
+the machines and agents that should be able to communicate.
+
 ## Connect a monitor
 
 Suppose `monitor` can SSH into `primary`. Both machines run the same checkout
