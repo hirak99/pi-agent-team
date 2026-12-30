@@ -30,7 +30,7 @@ async function bind(server: Server, path: string) {
 }
 
 export async function serve(root: string, heartbeat?: number, timeout?: number) {
-	const config = load(root);
+	const config = load(root, "serve");
 	let links: Links | undefined;
 	let router: Router | undefined;
 	const local = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, async (req, res) => {
@@ -68,7 +68,7 @@ export async function serve(root: string, heartbeat?: number, timeout?: number) 
 	} catch (error) { close(); throw error; }
 }
 
-export function status(root: string): Promise<{ name: string; status: string; is_self?: true }[]> {
+export function status(root: string): Promise<{ name: string; status: string; is_self?: true; last_error?: string }[]> {
 	return new Promise((resolve, reject) => {
 		const req = request({ method: "POST", path: "/v1", socketPath: join(root, "federation", "gateway.sock"),
 			headers: { "Content-Type": "application/json" }, agent: false, signal: AbortSignal.timeout(3_000) }, res => {

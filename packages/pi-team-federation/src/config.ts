@@ -39,16 +39,22 @@ function port(value: unknown): number {
 	return n;
 }
 
-function certificate(file: string, machine: string) {
-	const cert = new X509Certificate(readFileSync(file));
-	check(cert.checkHost(machine, { wildcards: false, subject: "never" }) === machine && cert.verify(cert.publicKey) &&
-		Date.parse(cert.validFrom) <= Date.now() && Date.parse(cert.validTo) > Date.now(), "Machine certificate is invalid, expired, or misnamed");
+function certificate(dir: string, file: string, machine: string) {
+	let cert: X509Certificate;
+	let matches: boolean;
+	try {
+		cert = new X509Certificate(readFileSync(join(dir, file)));
+		matches = cert.checkHost(machine, { wildcards: false, subject: "never" }) === machine && cert.verify(cert.publicKey);
+	} catch { throw new Error(`${machine}: missing, unreadable or invalid ${file}`); }
+	check(matches, `${machine}: ${file} has the wrong identity or signature`);
+	check(Date.parse(cert.validFrom) <= Date.now(), `${machine}: ${file} is not yet valid; check the clock`);
+	check(Date.parse(cert.validTo) > Date.now(), `${machine}: ${file} has expired`);
 	return cert;
 }
 
 type Rule = { from: string[]; to: string };
 export type Peer = {
-	name: string; id: string; cert: string; connect: number | undefined;
+	name: string; id: string; cert: string; expires: number; connect: number | undefined;
 	allow: Rule[]; send: Rule[] | undefined;
 };
 
@@ -67,7 +73,7 @@ export function allowed(rules: Rule[] | undefined, from: string, to: string) {
 	return rules === undefined || rules.some(rule => rule.to === to && (!rule.from.length || rule.from.includes(from)));
 }
 
-export function load(root: string) {
+export function load(root: string, mode: "validate" | "serve" = "validate") {
 	const dir = join(root, "federation");
 	privatePath(dir, true);
 	privatePath(join(dir, "peers"), true);
@@ -75,24 +81,37 @@ export function load(root: string) {
 	const raw: unknown = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
 	check(record(raw) && Object.keys(raw).every(k => ["name", "listen", "peers"].includes(k)) && label(raw.name) && record(raw.peers));
 	const name = raw.name;
-	const identity = certificate(join(dir, "public.crt"), name);
+	const identity = certificate(dir, "public.crt", name);
 	const key = readFileSync(join(dir, "private.key"));
 	check(identity.checkPrivateKey(createPrivateKey(key)), "Machine identity mismatch");
 	const listen = raw.listen === undefined ? undefined : port(raw.listen);
 	const peers = new Map<string, Peer>();
+	const disabled = new Map<string, string>();
 	const ids = new Set([identity.fingerprint256]);
 	for (const [machine, entry] of Object.entries(raw.peers)) {
-		check(label(machine) && machine !== name && peers.size < 64 && record(entry) &&
+		check(label(machine) && machine !== name && peers.size + disabled.size < 64 && record(entry) &&
 			Object.keys(entry).every(k => ["connect", "allow", "send"].includes(k)));
 		const connect = entry.connect === undefined ? undefined : port(entry.connect);
 		check(connect !== undefined || listen !== undefined, "Each peer must connect or have a listener");
-		const cert = certificate(join(dir, "peers", `${machine}.crt`), machine);
+		check(connect === undefined || connect !== listen, `${machine}: connect points to this gateway's own listener`);
+		const allow = rules(entry.allow ?? []);
+		const send = entry.send === undefined ? undefined : rules(entry.send);
+		let cert: X509Certificate;
+		try { cert = certificate(dir, `peers/${machine}.crt`, machine); }
+		catch (error) {
+			// Validation is strict. At runtime never admit this peer or use its
+			// pin, but don't take down independent, correctly paired machines.
+			if (mode !== "serve") throw error;
+			disabled.set(machine, (error as Error).message);
+			continue;
+		}
 		const id = cert.fingerprint256;
 		check(!ids.has(id), "Duplicate machine identity");
 		ids.add(id);
-		peers.set(machine, { name: machine, id, cert: cert.toString(), connect,
-			allow: rules(entry.allow ?? []), send: entry.send === undefined ? undefined : rules(entry.send) });
+		peers.set(machine, { name: machine, id, cert: cert.toString(), expires: Date.parse(cert.validTo), connect, allow, send });
 	}
-	return { root, dir, name, cert: identity.toString(), key, listen, peers };
+	if (listen && peers.size && !disabled.size) check([...peers.values()].some(p => !p.connect),
+		"Unused listener: all peers have connect. Set connect on only one side of each pair.");
+	return { root, dir, name, cert: identity.toString(), expires: Date.parse(identity.validTo), key, listen, peers, disabled };
 }
 export type Config = ReturnType<typeof load>;

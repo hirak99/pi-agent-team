@@ -692,7 +692,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 			include_archived: Type.Optional(Type.Boolean()),
 		}),
 		async execute(_toolCallId, params, signal) {
-			const scope = await network.discover(params.machine, signal);
+			const scope = await network.discover(params.machine, signal, params.include_inactive);
 			if (params.teams && (!scope.local || params.machine === "*")) throw new Error("Team membership filters are local only");
 			const everyone = scope.local ? await store.listAgents(params.include_inactive ?? false, params.include_archived ?? false) : [];
 			const agents = params.teams === undefined ? everyone : agentsInTeams(everyone, params.teams);

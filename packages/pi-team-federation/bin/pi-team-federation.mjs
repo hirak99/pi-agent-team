@@ -25,14 +25,19 @@ try {
 		for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => server.close());
 		console.log("Federation gateway listening");
 	} else if (command === "validate") {
-		console.log(`Configuration valid: ${load(root).peers.size} peer(s)`);
+		const config = load(root);
+		console.log(`Configuration valid: ${config.peers.size} peer(s)`);
+		for (const { name, expires } of [config, ...config.peers.values()]) {
+			const soon = expires - Date.now() < 30 * 86400_000;
+			console.log(`${name}: certificate expires ${new Date(expires).toISOString()}${soon ? " (renew soon)" : ""}`);
+		}
 	} else if (command === "status") {
 		console.log(JSON.stringify({ machines: await status(root) }));
 	} else if (command === "check" && label(name)) {
 		const peer = (await status(root)).find(machine => machine.name === name && !machine.is_self);
 		if (!peer) throw new Error("unknown peer");
-		console.log(`${name} ${peer.status}`);
-		process.exitCode = peer.status === "online" ? 0 : 1;
+		console.log(`${name} ${peer.status}${peer.last_error ? `: ${peer.last_error}` : ""}`);
+		process.exitCode = peer.status === "online" ? 0 : peer.status === "offline" ? 1 : 2;
 	} else {
 		console.log(usage);
 		if (command !== "--help") process.exitCode = 2;

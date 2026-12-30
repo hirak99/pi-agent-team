@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { isTeamMessageId } from "./message-format.ts";
 
-interface RemoteAgent { machine: string; agent_id: string; name: string; live: boolean }
+interface RemoteAgent { machine: string; agent_id: string; name: string; live: boolean; status?: string }
 interface Discovery { agents: RemoteAgent[]; unreachable?: string[] }
 interface Sender { from: string | undefined; instance: string | undefined }
 interface Send {
@@ -13,6 +13,9 @@ interface Send {
 }
 type Result = Record<string, unknown>;
 const unavailable = "Federation gateway unavailable";
+function gatewayError(error: NodeJS.ErrnoException, fallback: string) {
+	return ["ENOENT", "ECONNREFUSED"].includes(error.code ?? "") ? "gateway_unavailable" : fallback;
+}
 const scopeNote = 'Remote machines are configured. Without machine, scope is local. Use machine="*" to include direct peers.';
 
 /** No import from the optional gateway and no connection on local calls. */
@@ -66,7 +69,7 @@ export function federation(root: string, sender: () => Sender) {
 			if (!peers.length) return { machines: [self], ...(error ? { error } : {}) };
 			return call({ op: "machines" }, signal).catch(() => ({ machines: [self, ...peers.map(name => ({ name, status: "unknown" }))], error: unavailable }));
 		},
-		async discover(machine: string | undefined, signal?: AbortSignal) {
+		async discover(machine: string | undefined, signal?: AbortSignal, includeInactive = false) {
 			const { name, peers, error } = await config();
 			const local = machine === undefined || machine === name || machine === "*";
 			const extra: Result = {};
@@ -82,7 +85,7 @@ export function federation(root: string, sender: () => Sender) {
 					extra.unreachable = peers;
 				} else {
 					const result = response as unknown as Discovery;
-					remote = result.agents;
+					remote = result.agents.filter(agent => includeInactive || (agent.status ?? (agent.live ? "active" : "unknown")) === "active");
 					if (result.unreachable) extra.unreachable = result.unreachable;
 				}
 			}
@@ -101,13 +104,19 @@ export function federation(root: string, sender: () => Sender) {
 			if (!isTeamMessageId(to) || (retry_of !== undefined && !isTeamMessageId(retry_of))) throw new Error("Expected a recipient UUID and optional retry UUID");
 			const id = retry_of ?? randomUUID();
 			const answer: Result = await call({ op: "send", machine, to, text, delivery, reply, id, retry: retry_of !== undefined }, signal)
-				.catch((e: NodeJS.ErrnoException) => ({ error: ["ENOENT", "ECONNREFUSED"].includes(e.code ?? "") ? "gateway_unavailable" : "delivery_unknown" }));
+				.catch((e: NodeJS.ErrnoException) => ({ error: gatewayError(e, "delivery_unknown") }));
 			if (answer.persisted === true) return answer;
-			return { machine, to, message_id: id, error: answer.error, persisted: answer.error === "delivery_unknown" || retry_of ? null : false,
-				...(answer.error === "delivery_unknown" ? { note: "Check status or retry the identical request with retry_of set to message_id." } : {}) };
+			// A definite first-attempt failure needs a new send, not an unusable
+			// retry ID. Refusing a retry says nothing about the original delivery.
+			const error = answer.error;
+			if (!retry_of && error !== "delivery_unknown") return { machine, to, error, persisted: false };
+			const note = error === "unknown_retry_id" ? "No local record of this ID. Only send anew if you know the original was not stored." :
+				error === "delivery_unknown" ? "Check status or retry the identical request with retry_of set to message_id." :
+				"Retry failed. Check the original delivery before sending again.";
+			return { machine, to, message_id: id, error, persisted: null, note };
 		},
 		async status(machine: string, id: string, signal?: AbortSignal): Promise<Result> {
-			const answer: Result = await call({ op: "status", machine, id }, signal).catch(() => ({ error: "status_unknown" }));
+			const answer: Result = await call({ op: "status", machine, id }, signal).catch((e: NodeJS.ErrnoException) => ({ error: gatewayError(e, "status_unknown") }));
 			return answer.error ? { machine, message_id: id, error: answer.error, read: null } : answer;
 		},
 	};

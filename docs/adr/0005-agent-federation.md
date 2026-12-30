@@ -68,6 +68,9 @@ Pair the gateways explicitly. Each verifies the other's stable identity;
 neither a machine name nor a connection from localhost proves identity.
 Each gateway vouches for its own registered agents. This protects against
 unpaired machines, not against a compromised peer impersonating its own agents.
+A peer cannot claim a sender UUID registered here, even if that local agent is
+inactive or archived. This also protects readers that only recognize the UUID.
+Machine names must match the certificate on both sides; they aren't aliases.
 
 Each side pins the other's public certificate. The connection uses mutual TLS
 inside the tunnel. For example, suppose the Dev Agent on Hermes has UUID
@@ -102,8 +105,9 @@ outgoing contacts. No grant means no access. A connection alone grants nothing.
 
 Apply the same rules to discovery and delivery. Show only agents the caller
 may contact. Check again at send time, including replies. A reply is not a way
-around a missing or revoked grant. A denied lookup must not reveal whether a
-hidden agent exists.
+around a missing or revoked grant. **Grants change on gateway restart**, not
+when the file is edited. Stop the gateway first for immediate revocation. A
+denied lookup must not reveal whether a hidden agent exists.
 
 ### Discovery and addressing
 
@@ -127,7 +131,9 @@ On a configured machine it might return:
 
 Include `is_self` **only on the local machine**, always as the boolean `true`.
 A peer is online when its authenticated connection is up. That says nothing
-about whether a particular agent is running.
+about whether a particular agent is running. A disconnected link reports
+`offline`; a disabled peer or an unavailable local gateway reports `unknown`.
+A diagnostic `last_error` describes the last observed failure, not its root cause.
 
 ```js
 team_list_agents()                                      // Local, as today
@@ -171,20 +177,33 @@ silently resend on reconnect. An offline **agent** is different: its machine
 can still accept mail. This does not change local send rules or start an agent.
 
 If confirmation was lost, the sender can check status or retry with the same
-ID. The destination must recognize an identical retry even after a restart,
-return the original outcome and not enqueue another copy. Reject reuse for a
-different sender, destination or message.
+ID. An identical retry after a restart must not enqueue another copy. With the
+same pairing, grant, registration and intact records, it confirms the stored
+message. Wake status may have changed. Revocation or archival can prevent
+confirmation, not undo an earlier delivery. Reject reuse for a different sender,
+destination or message. An unknown retry ID is never treated as a new send.
 
 Only the original sender can query remote status. Keep the existing
 [inline and reference receipt rules](../../packages/agentic-team/README.md#direct-messages).
 An unreachable peer or damaged receipt means **unknown**, not unread. A read
 receipt does not mean the agent acted on the message.
 
+## Alternatives considered
+
+- A broker or relay could connect more machines with fewer links, but adds
+  another service that can fail and another party that handles messages.
+- Polling a mailbox would require a return path or shared storage, and adds
+  delay to wake-ups. One persistent link also gives us a heartbeat.
+- Using Team Console as the gateway would make agent messaging depend on
+  running a web UI and mix human access controls with machine pairing.
+
 ## Consequences
 
 There is no central directory, shared filesystem or relay to operate. Each
 pair that needs to communicate must connect directly. Losing one link affects
-that pair only.
+that pair only. Operators must exchange certificates, plan for expiry, supervise
+SSH and the gateways, and restart gateways to apply configuration changes.
+Replacing a certificate changes the peer identity; old routes do not transfer.
 
 This decision covers direct messages, replies and receipts. Broadcasts,
 Worklist assignments, session controls, terminal access and Console history

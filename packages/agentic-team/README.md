@@ -233,8 +233,9 @@ forward and does not require Team Console.
 peers are configured, a note reminds you of this. Use `machine: "*"` for all
 direct peers and this machine, or a machine name for one. A disconnected peer
 appears in `unreachable`. Remote discovery exposes only permitted names and
-UUIDs, plus liveness on roster listings. Aliases, team filters, hierarchy and
-archived registrations stay local.
+UUIDs, plus status and process liveness on roster listings. As for local
+results, inactive registrations need `include_inactive: true`. Aliases, team
+filters, hierarchy and archived registrations stay local.
 
 Use the returned `machine` and `agent_id` separately: pass `machine` and
 `to` to `team_send_message`. For remote status, pass `machine` and `message_id`

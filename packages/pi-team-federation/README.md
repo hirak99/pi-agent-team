@@ -29,8 +29,9 @@ dir="${PI_TEAM_DIR:-$HOME/.pi/agentic-team}/federation"
 ```
 
 1. On `primary` run `"$fed" init primary`. On `monitor` run `"$fed" init monitor`.
-   This creates a private directory, an empty `config.json`, and a two-year
-   machine identity. `init` refuses to overwrite an existing directory.
+   This creates a private directory, a starter `config.json`, and a two-year
+   machine identity. Use the same name for a machine on every peer: it must
+   match its certificate. `init` refuses to overwrite an existing directory.
 2. Exchange **only `public.crt`**, over an authenticated channel. For example,
    with the default directory on `primary`, run both commands on `monitor`
    after verifying the SSH host identity:
@@ -76,12 +77,37 @@ Run `"$fed" status` on either side. Each should see the other as `online`.
 If that local port is busy, change the **first** port in the SSH command and
 `connect` on the monitor. All endpoints must be IPv4 loopback. Each pair needs
 one dialer and one listener. A listener can serve several direct peers.
+If both sides set `connect` for each other, neither accepts the connection.
+`validate` catches a listener with no incoming peers, but cannot read the other
+machine's configuration.
 
 For unattended use, supervise both gateways and the SSH forward separately,
 including after reboots. The gateway will reconnect when the tunnel returns;
 it does not launch SSH or restart a failed tunnel. Reconnect delays grow from
-1 to 30 seconds. Restart the affected gateway after editing its configuration or
-changing certificates. A stopped gateway does not prevent local team operations.
+1 to 30 seconds. Use a **forwarding-only** SSH identity, not a general login.
+On the SSH server restrict that identity to local forwarding to `127.0.0.1:9876`
+only, with no shell, commands, remote forwarding, agent forwarding or PTY.
+For OpenSSH, a dedicated account with `MaxSessions 0`, `AllowTcpForwarding local`,
+`PermitOpen 127.0.0.1:9876` and `AllowStreamLocalForwarding no` is one approach.
+Keep host verification on and use `-o BatchMode=yes` for unattended SSH.
+
+**Restart the gateway after configuration or certificate changes.** Editing an
+ACL does not revoke access until restart, even if Pi already shows a different
+peer list. For immediate revocation, stop that gateway first. Local team
+operations continue without it.
+
+### Diagnose connection failures
+
+- `status` shows `last_error` while a link is down. Check both ends. For
+  example, `connection refused` suggests checking the forward and listener;
+  `waiting for incoming connection` means no authenticated dialer has arrived.
+  The gateway logs connection changes and rejections to stderr, rate-limited.
+  Unauthenticated attempts are not attributed to a particular peer.
+- `validate` checks **all** pins and lists certificate expiry dates. Plan
+  replacement before the two-year expiry. An invalid peer certificate disables
+  that peer in `serve` without disabling healthy links. Fix the named file,
+  validate and restart. A bad local identity or invalid ACL prevents startup.
+  Never accept a replacement pin solely to clear an error.
 
 ## Detect an outage
 
@@ -91,7 +117,7 @@ Run `"$fed" check primary` on `monitor`. Exit codes:
 | --- | --- |
 | 0 | Authenticated link up |
 | 1 | Configured peer disconnected |
-| 2 | Unknown peer, local gateway unavailable or local setup failure |
+| 2 | Unknown or disabled peer, local gateway unavailable or local setup failure |
 
 The gateway pings every five seconds and drops a silent connection after
 roughly 10–15 seconds. A disconnected peer could mean a power failure, network
@@ -106,7 +132,7 @@ Arrange a human notification route on the monitor that does not depend on
 `primary`. This poll observes current state and can miss brief outages.
 
 ```sh
-fed=/absolute/path/to/pi-team-federation
+fed=/absolute/path/to/packages/pi-team-federation/bin/pi-team-federation.mjs
 if "$fed" check primary >/dev/null; then state=online
 else
   case $? in
@@ -135,7 +161,9 @@ UUIDs on each side. Each peer entry has two independent rules:
 
 Example `monitor` entry in `primary`'s `peers`. Only the named monitor UUID
 can contact the named primary UUID. For two-way messaging, configure the
-reverse grant on `monitor`. Replies are checked too.
+reverse grant on `monitor`. Replies are checked too. `outbound_denied` means
+this machine's `send` rule forbids contact. `recipient_unavailable` deliberately
+does not distinguish a remote refusal from a missing recipient.
 
 ```json
 {
@@ -151,6 +179,11 @@ Agentic Team, the local socket and registry trust the OS account; agents running
 as the same user are not sandboxed from each other. A paired machine can send
 untrusted text that wakes authorized agents. A grant to send messages is not
 permission to share protected data, execute commands or administer the peer.
+Incoming senders cannot claim a local UUID, including an inactive or archived
+one. Federation accepts display names up to 80 UTF-16 code units without
+control characters or directional overrides. Rename an `invalid_sender_name`
+locally. Remote `live` means the registered process appears to be running;
+it does not check a tmux pane or guarantee that the agent will respond.
 
 ## Use the tools
 
@@ -169,12 +202,17 @@ omits the body; the full message still travels to the receiving machine.
 
 - `persisted: true` means the destination synced the message to its inbox, not
   that the agent saw it. A stopped registered recipient can read it later.
-- `persisted: false` means this attempt did not deliver. There is no automatic
-  resend or queue for a disconnected machine.
+- `persisted: false` means the initial send did not deliver. No retry ID is
+  needed. Correct the problem and send normally. There is no automatic resend
+  or queue for a disconnected machine.
 - `persisted: null` means the outcome is uncertain. Check status. To retry,
-  repeat the same call with `retry_of` set to the returned `message_id`. Do not
-  create a new send. A damaged receipt or a missing connection is not proof
-  that the message is unread.
+  repeat the same call with `retry_of` set to the returned `message_id`. A
+  failed retry cannot tell you whether the original arrived. `unknown_retry_id`
+  means the local gateway has no record of that ID. Do not send a new message
+  unless you know the original was not stored.
+- `read: null` means unknown. Check `error`: for example, `gateway_unavailable`
+  is local, `peer_offline` is a disconnected link, and `receipt_unavailable`
+  means the remote inbox could not confirm the receipt.
 
 `routes.db` stores message IDs, machine and agent identities, sender names,
 times and content digests for retries, replies and status. Message bodies and
