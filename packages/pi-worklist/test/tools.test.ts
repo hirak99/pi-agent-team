@@ -85,6 +85,15 @@ test("registers only the four tools and /tasks, with delegation guidance", () =>
 	assert.equal(tool("TaskCreate").promptGuidelines?.[1], brief, "identical text, so Pi lists it once");
 });
 
+test("both write tools share one guideline separating ETAs from recurring reminders", () => {
+	const { tool } = fixture();
+	const timing = (name: string) => tool(name).promptGuidelines?.find(line => line.includes("ETA"));
+	const rule = timing("TaskCreate") ?? "";
+	assert.equal(timing("TaskUpdate"), rule);
+	assert.match(rule, /ETAs and deadlines in description.*ETA: 5 minutes.*Never infer a reminder/);
+	assert.match(rule, /timer only for recurring assignee reminders.*7d.*TaskCreate.*keep.*TaskUpdate.*null to disable/);
+});
+
 test("TaskCreate and TaskUpdate normalize references and send only the supplied options", async () => {
 	const { service, call } = fixture();
 	const created = await call("TaskCreate", { subject: "Review" });

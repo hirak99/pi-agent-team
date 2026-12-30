@@ -22,7 +22,7 @@ const createParams = Type.Object({
 	description: Type.Optional(Type.String()),
 	assignee: Type.Optional(assignment),
 	blockedBy: Type.Optional(Type.Array(taskId)),
-	timer: timer(`Repeat assignee reminders (30m, 12h, 2d, 1w; default ${DEFAULT_TIMER}; null disables).`),
+	timer: timer(`Recurring assignee reminders only (30m, 12h, 2d, 1w; default ${DEFAULT_TIMER}; null disables).`),
 }, { additionalProperties: false });
 
 const listParams = Type.Object({
@@ -48,7 +48,7 @@ const updateParams = Type.Object({
 	result: Type.Optional(Type.String()),
 	addBlockedBy: Type.Optional(Type.Array(taskId)),
 	removeBlockedBy: Type.Optional(Type.Array(taskId)),
-	timer: timer("Reset reminders (30m, 12h, 2d, 1w) or null to disable. Assigner may edit this alone."),
+	timer: timer("Reset recurring assignee reminders (30m, 12h, 2d, 1w) or null to disable. Assigner may edit this alone."),
 }, { additionalProperties: false });
 
 function parseId(value: unknown, field = "taskId"): number {
@@ -148,13 +148,15 @@ function taskJson({ id, blockedBy, blocks, unresolvedBlockers, ...rest }: TaskDe
 /** Agents sent the real brief as a team message after assigning, so the assignee woke twice, first with only a title. */
 const BRIEF_GUIDELINE = "When assigning a task to another agent, put the full brief in its description: what to do, why, constraints, how to tell it is done and where results go. The assignment notice wakes the agent and delivers the description, which is enough for it to start. Do not send a separate team message about the same work. When handing off a task you own, update its description in the same TaskUpdate so it stands on its own. Put large material, such as logs or data, in a file and give its path.";
 
+const TIMING_GUIDELINE = `Put task ETAs and deadlines in description (e.g. "ETA: 5 minutes"). Never infer a reminder from them. Use timer only for recurring assignee reminders. Omit it for the ${DEFAULT_TIMER} default on TaskCreate or to keep the current interval on TaskUpdate. Use null to disable reminders.`;
+
 export function registerWorklistTools(pi: ExtensionAPI, getWorklist: (ctx: ExtensionContext) => Worklist): void {
 	pi.registerTool({
 		name: "TaskCreate",
 		label: "Create task",
 		description: 'Create a pending task. Assignee defaults to "self". Assigning to another agent notifies them with the description and can wake an idle session; no separate message is needed. Making your task wait on theirs also notifies them.',
 		// Pi adds an identical guideline once, so it costs nothing extra beside agentic-team's team_send_message.
-		promptGuidelines: ["Give a permanent teammate ownership and decisions, not batches of repetitive items such as labeling, judging or bulk review. Run those as fresh subagents, one context per assignment, with an explicit model, each writing machine-parseable output such as JSON to its own path.", BRIEF_GUIDELINE],
+		promptGuidelines: ["Give a permanent teammate ownership and decisions, not batches of repetitive items such as labeling, judging or bulk review. Run those as fresh subagents, one context per assignment, with an explicit model, each writing machine-parseable output such as JSON to its own path.", BRIEF_GUIDELINE, TIMING_GUIDELINE],
 		parameters: createParams,
 		prepareArguments: beforeCoercion(createOptions),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
@@ -197,7 +199,7 @@ export function registerWorklistTools(pi: ExtensionAPI, getWorklist: (ctx: Exten
 		name: "TaskUpdate",
 		label: "Update task",
 		description: "Patch supplied fields without calling TaskGet first. Assigning to another agent notifies them with the description and can wake an idle session; no separate message is needed. Any agent may add or remove prerequisites (addBlockedBy/removeBlockedBy) on an open task; the task's assignee and the assignees of its open prerequisites are notified, which can wake them. Except for the timer and reassignment, other edits are assignee-only. Include a nonempty result to complete or cancel delegated work.",
-		promptGuidelines: [BRIEF_GUIDELINE],
+		promptGuidelines: [BRIEF_GUIDELINE, TIMING_GUIDELINE],
 		parameters: updateParams,
 		prepareArguments: beforeCoercion(updateOptions),
 		async execute(_id, params, _signal, _onUpdate, ctx) {

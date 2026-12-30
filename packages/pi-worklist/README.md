@@ -52,12 +52,16 @@ open tasks you created, including delegated ones, use
 
 ### Follow-up reminders
 
-New tasks remind their current assignee **every seven days** while open,
-including blocked tasks. Set `timer` to a whole number of minutes, hours, days
-or weeks, or `null` for no reminders. Existing tasks stay untimed unless you
-opt them in.
+Put an ETA or deadline in `description`. It tells people when to expect the work
+without scheduling a reminder. Use `timer` only for **recurring reminders** to
+the current assignee while a task is open, including when blocked.
+
+Omit `timer` for the **seven-day default** on creation or to keep the current
+interval on update. Set it to a whole number of minutes, hours, days or weeks,
+or `null` for no reminders. Older tasks without a timer stay that way until you set one.
 
 ```js
+TaskCreate({ subject: "Check the build", description: "ETA: 5 minutes" })
 TaskCreate({ subject: "Check the replacement shipment", timer: "12h" })
 TaskUpdate({ taskId: 345, timer: "2d" })
 TaskUpdate({ taskId: 345, timer: null })

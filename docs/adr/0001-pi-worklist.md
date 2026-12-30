@@ -154,10 +154,11 @@ a new readiness transition. Combine notices from one operation for the same
 recipient where sensible.
 
 New tasks default to `timer: "7d"`; `null` disables it. Do not backfill older
-work. A timer is a durable deadline, not a queue of missed intervals. Use the
+work. Persist the next reminder time, not a queue of missed intervals. Task
+ETAs and deadlines belong in `description` and do not set reminders. Use the
 existing recipient's notification loop to claim due tasks under a short lease,
 then restart the interval on dispatch. No per-task background job, new tool or
-extra list fields. `TaskGet` shows the period and next deadline. Reset on an
+extra list fields. `TaskGet` shows the period and next reminder time. Reset on an
 explicit timer update, reassignment or reopening; stop on closure. Resetting or
 stopping the timer invalidates an outstanding claim. Reminder delivery is not
 a task edit and must not make a dormant task look recently updated.
