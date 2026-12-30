@@ -2,7 +2,7 @@
 import { store, send, nameOf, agentLabel, selectedAgent, emit } from "./store.js";
 import { esc, dur, fmtTime, renderInline, renderMarkdown } from "./render.js";
 import { jumpTo, onFeedShown } from "./feed.js";
-import { boardMarks } from "./board-marks.js";
+import { boardAlert, boardMarks } from "./board-marks.js";
 import { imagePath } from "./paths.js";
 
 // Cards re-render on every mark or state change; markdown and math are rendered once per text.
@@ -44,7 +44,23 @@ function card(m) {
 		`<div class="meta"><span>${when}</span><a data-jump="${esc(m.messageId)}">Jump to message</a>${button}</div></div>`;
 }
 
+function renderAlerts() {
+	const alerts = $("board-alerts");
+	let any = false;
+	for (const button of alerts.querySelectorAll("[data-board]")) {
+		const alert = boardAlert(store.marks, button.dataset.board, store.user?.id);
+		button.hidden = !alert;
+		if (!alert) continue;
+		any = true;
+		if (button.textContent !== alert.text) button.textContent = alert.text;
+		button.title = alert.label;
+		button.setAttribute("aria-label", alert.label);
+	}
+	alerts.hidden = !any;
+}
+
 export function renderBoard() {
+	renderAlerts();
 	const agent = selectedAgent();
 	const tabs = [["all", "All"], ["flags", "Flags"], ["highlights", "★ Highlights"], ["mine", "🔖 Mine"], ["cleared", "✓ Cleared"]];
 	const tabHtml = tabs.map(([id, text]) => {
@@ -88,6 +104,19 @@ export function switchView(view) {
 }
 
 export function initBoard() {
+	const alerts = $("board-alerts");
+	// Keep the header folded until click, even if the composer has focus.
+	alerts.addEventListener("mousedown", (e) => e.preventDefault());
+	alerts.addEventListener("click", (e) => {
+		const button = e.target.closest("[data-board]");
+		if (!button || button.hidden) return;
+		store.boardTab = button.dataset.board;
+		// Wide layouts already show the Board alongside the chat.
+		if (!$("board").getClientRects().length) switchView("board");
+		renderBoard();
+		$("board").scrollTop = 0;
+		$("board").focus({ preventScroll: true });
+	});
 	$("board").addEventListener("click", (e) => {
 		const tab = e.target.closest("[data-tab]");
 		if (tab) {

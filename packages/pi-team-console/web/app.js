@@ -89,11 +89,11 @@ function renderChatHeader() {
 			`<span class="pencil mutebtn${a.muted ? " on" : ""}" id="mutebtn" title="${a.muted ? "Unmute (unread dots are silenced)" : "Mute unread dots for this agent"}">🔕</span>`
 		: "No agent selected";
 	const original = $("chead-original");
-	original.hidden = !a || (a.scratch === true && displayName === a.name);
+	original.hidden = !a || displayName === a.name;
 	original.title = original.textContent = a?.name ?? "";
-	// The slim line shows state and open reviews when the other bars are folded away on phones.
+	// The slim line keeps the status next to the name; Board counts stay outside the scroller.
 	$("chead-details").innerHTML = a
-		? `<span class="sline"><span class="dot ${esc(state)}"></span>${esc(a.waitingForInput ? inputWaitText(a) : a.state === "busy" ? `working${a.activity ? ` · ${a.activity}` : ""}` : a.state === "waiting" ? `waiting on ${a.subagents} subagent${a.subagents === 1 ? "" : "s"}` : a.state)}${a.flags > 0 ? ` · ⚑ ${a.flags}` : ""}</span>` +
+		? `<span class="sline"><span class="dot ${esc(state)}"></span>${esc(a.waitingForInput ? inputWaitText(a) : a.state === "busy" ? `working${a.activity ? ` · ${a.activity}` : ""}` : a.state === "waiting" ? `waiting on ${a.subagents} subagent${a.subagents === 1 ? "" : "s"}` : a.state)}</span>` +
 			a.teams.map((t) => `<span class="tag">${esc(t)}</span>`).join("") +
 			(a.access === "view" ? '<span class="tag" title="You can view this agent but not message it">read-only</span>' : "")
 		: "";

@@ -114,6 +114,10 @@
         <span class="orig" id="chead-original" hidden></span>
         <div class="chead-details" id="chead-details"></div>
       </div>
+      <div class="board-alerts" id="board-alerts" hidden>
+        <button type="button" data-board="flags" aria-controls="board" hidden></button>
+        <button type="button" data-board="highlights" aria-controls="board" hidden></button>
+      </div>
       <button id="find-open" type="button" title="Search chat (Ctrl/⌘+F)" aria-label="Search chat" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button>
       <button class="session-action session-close" id="session-close" type="button" hidden>Close session</button>
       <form id="find-chat" role="search" aria-label="Search chat" hidden>
@@ -219,7 +223,7 @@
     </form>
   </section>
 
-  <section class="board" id="board"></section>
+  <section class="board" id="board" tabindex="-1" aria-label="Board"></section>
 
   <!-- Every Worklist task, whoever owns it: a page of its own, not a view of the selected agent. -->
   <section class="tasks-page" id="tasks-page" aria-labelledby="tp-title" hidden>

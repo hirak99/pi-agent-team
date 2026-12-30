@@ -15,3 +15,14 @@ export function boardMarks(marks, tab, userId) {
 	if (tab === "cleared") return marks.filter((m) => m.state === "cleared" && mine(m) && forMe(m));
 	return marks.filter((m) => m.state === "set" && mine(m) && forMe(m));
 }
+
+// Header shortcuts deliberately exclude bookmarks, unlike the Board total.
+export function boardAlert(marks, tab, userId) {
+	const count = boardMarks(marks, tab, userId).length;
+	if (!count) return null;
+	const review = tab === "flags";
+	return {
+		text: `${review ? "⚑" : "★"} ${count > 99 ? "99+" : count}`,
+		label: `Show ${count} open ${review ? "review" : "highlight"}${count === 1 ? "" : "s"}`,
+	};
+}
