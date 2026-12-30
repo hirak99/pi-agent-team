@@ -469,6 +469,12 @@ body:has(.mermaid-dialog[open]) .feed { overflow:hidden; }
 .tool.clickable:hover, .tool.open { border-color:var(--accent, #6aa9ff); color:var(--fg, inherit); }
 .tool.running { border-style:dashed; }
 .tool.err { border-color:#c0504d; }
+/* Keep the machine visible even beside a long name on a phone. */
+.tool:has(.machine) { white-space:normal; overflow-wrap:anywhere; }
+.machine { display:inline-block; max-width:100%; vertical-align:middle; margin-inline-start:2px; padding:0 6px; border:1px solid #40658b; border-radius:999px; background:#192e46; color:#abd5ff; font:500 12px/1.45 system-ui,sans-serif; white-space:normal; overflow-wrap:anywhere; }
+@media (prefers-color-scheme:light) {
+  .machine { background:#e4f1ff; border-color:#92b5dc; color:#174b7a; }
+}
 .tdetail { margin:4px 0; padding:6px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font-size:12px; }
 .tools > .tdetail { flex:0 0 100%; min-width:0; overflow-wrap:anywhere; }
 .tools > .row-end ~ .tool { order:1; }

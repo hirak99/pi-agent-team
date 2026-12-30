@@ -56,6 +56,7 @@ import { browserTarget } from "./mount.ts";
 import { GOOGLE_FLOW_SECONDS, GoogleBindings, GoogleOAuth } from "./google-oauth.ts";
 import { scrubSecrets } from "./scrub.ts";
 import { cleanToolOutput } from "../tool-output.ts";
+import { remoteParty } from "../remote-party.ts";
 import { taskLabel, taskMutation } from "../task-chip.ts";
 import { validSearch } from "./chat-search.ts";
 import { LIST_LIMIT_MAX, STATS_RANGES, TASK_FILTERS, WorklistUnavailable, WorklistView, parseSearch, worklistDatabasePath } from "./worklist-view.ts";
@@ -1561,6 +1562,28 @@ export class Hub {
 		return { text: replaced, names };
 	}
 
+	/** A qualified send can explicitly select this host. Wait for the actual route
+	 * before substituting any local registry names, including in a reply's details. */
+	private teamChip(tool: ToolInfo, result: Extract<BridgeToHub, { type: "toolEnd" }>): Partial<ToolInfo> {
+		const reply = tool.name === "team_reply";
+		if (!reply && tool.name !== "team_send_message") return {};
+		if (result.remote) {
+			const remote = remoteParty(result.remote);
+			if (!remote) return {};
+			return { machine: scrubSecrets(remote.machine), label: `📨 ${reply ? "↩" : "→"}${remote.name ? ` ${remote.name}` : ""}` };
+		}
+		if (!reply && (!tool.scoped || result.isError)) return {};
+		const local = this.nameTeamAgents(tool.detail ?? "");
+		const detail = scrubSecrets(local.text);
+		const id = reply && typeof result.target === "string" ? result.target.toLowerCase() : undefined;
+		const recipient = id ? this.teamNames().get(id) : undefined;
+		if (id && recipient) return { label: `📨 → ${recipient}`, detail: `to: ${recipient} (${id.slice(0, 8)})${detail ? `\n${detail}` : ""}` };
+		return {
+			...(detail ? { detail } : {}),
+			...(!reply && local.names.length === 1 ? { label: `📨 → ${local.names[0]}` } : {}),
+		};
+	}
+
 	/** Records how a tool call finished and tells the browsers looking at the agent. */
 	private async updateTool(key: string, callId: string, change: Partial<ToolInfo> | ((tool: ToolInfo) => Partial<ToolInfo>), onlyIf?: (tool: ToolInfo) => boolean): Promise<void> {
 		const updated = await this.store.patchTool(key, callId, change, onlyIf);
@@ -1784,12 +1807,13 @@ export class Hub {
 				if (!(await this.recordable(key))) return undefined;
 				if (typeof message.text !== "string" || !message.text.trim()) return undefined;
 				if (message.role !== "user" && message.role !== "assistant" && message.role !== "note") return undefined;
-				const text = message.text.slice(0, 200_000);
+				const remote = message.role === "note" && remoteParty(message.remote);
+				const text = remote ? `🔔 team-message${remote.name ? ` · ${remote.name}` : ""}` : message.text.slice(0, 200_000);
 				const author = message.role === "user" ? this.sanitizeAuthor(message.author) : undefined;
 				// A notification's full text, shortened and scrubbed; off entirely when messageDetails is false.
 				const body =
 					message.role === "note" && this.options.config.messageDetails && typeof message.body === "string" ? scrubSecrets(message.body.slice(0, NOTE_BODY_MAX)).trim() : "";
-				await this.appendAndBroadcast(key, { role: message.role, text, ...(author ? { author } : {}), ...(body ? { body } : {}) });
+				await this.appendAndBroadcast(key, { role: message.role, text, ...(remote ? { machine: scrubSecrets(remote.machine) } : {}), ...(author ? { author } : {}), ...(body ? { body } : {}) });
 				return undefined;
 			}
 			case "tool": {
@@ -1803,9 +1827,10 @@ export class Hub {
 					// The exact command, shortened and scrubbed; off entirely when toolDetails is false.
 					const raw = this.options.config.toolDetails && typeof message.detail === "string" ? message.detail.slice(0, TOOL_DETAIL_MAX) : "";
 					// Only team tools: a bash command is shown exactly as run.
-					const named = name.startsWith("team_") ? this.nameTeamAgents(raw) : { text: raw, names: [] };
+					const scoped = name === "team_send_message" && message.scoped === true;
+					const named = !scoped && name !== "team_reply" && name.startsWith("team_") ? this.nameTeamAgents(raw) : { text: raw, names: [] };
 					const detail = scrubSecrets(named.text);
-					tool = { callId, name: name || "tool", state: "running", ...(detail ? { detail } : {}) };
+					tool = { callId, name: name || "tool", state: "running", ...(scoped ? { scoped: true } : {}), ...(detail ? { detail } : {}) };
 					// A team message names who it went to, right on the chip.
 					if (name === "team_send_message" && named.names.length === 1) label = `📨 → ${named.names[0]}`;
 					// A broadcast to chosen agents: the bridge only counted them ("2 agents"); the names replace the count.
@@ -1849,15 +1874,13 @@ export class Hub {
 				if (typeof message.toolCallId !== "string") return undefined;
 				const duration = typeof message.durationMs === "number" && Number.isFinite(message.durationMs) && message.durationMs >= 0 ? Math.round(Math.min(message.durationMs, 86_400_000)) : undefined;
 				const state = message.isError === true ? "error" : "ok";
-				const recipient = typeof message.target === "string" ? this.teamNames().get(message.target.toLowerCase()) : undefined;
 				await this.updateTool(key, message.toolCallId, (tool) => {
 					const label = state === "ok" && this.options.config.toolDetails && message.task ? taskLabel(tool.name, message.task) : undefined;
 					return {
 						state,
 						...(label ? { label: cleanToolOutput({ text: label }, tool.name)?.text ?? "📋 Task" } : {}),
 						...(duration !== undefined ? { durationMs: duration } : {}),
-						// A reply now knows who it went to: the chip names them and the panel starts with them.
-						...(recipient && tool.name === "team_reply" ? { label: `📨 → ${recipient}`, detail: `to: ${recipient} (${(message.target as string).toLowerCase().slice(0, 8)})${tool.detail ? `\n${tool.detail}` : ""}` } : {}),
+						...this.teamChip(tool, message),
 					};
 				});
 				return undefined;

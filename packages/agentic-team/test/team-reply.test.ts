@@ -7,10 +7,11 @@ import test from "node:test";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+import { MessageStore } from "pi-durable-inbox";
 import teamExtension from "../src/index.ts";
 import { TeamStore } from "../src/store.ts";
 
-test("team_reply routes direct replies with threading, validation, and delivery choices", async (t) => {
+test("team_reply routes direct replies with threading, validation, and delivery choices", { timeout: 8_000 }, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-team-reply-"));
 	const store = new TeamStore(root);
 	const input = {
@@ -37,12 +38,18 @@ test("team_reply routes direct replies with threading, validation, and delivery 
 			}],
 		},
 	} as unknown as ExtensionContext;
+	const remote = { id: randomUUID(), from: randomUUID(), to: recipient.agent_id, created_at: new Date().toISOString(),
+		channel: null, reply_to: null, origin: { machine: "remote-a", peer: "private-pin", name: "Example Agent" } };
+	await new MessageStore(root).receiveDirect(remote, "Hello");
+	type Note = { details: Record<string, unknown>; content: string };
+	let received!: (message: Note) => void;
+	const incoming = new Promise<Note>(resolve => { received = resolve; });
 	const pi = {
 		registerMessageRenderer() {},
 		registerCommand() {},
 		registerTool(spec: any) { tools.set(spec.name, spec); },
 		appendEntry() {},
-		sendMessage() {},
+		sendMessage(message: Note) { if (message.details?.messageId === remote.id) received(message); },
 		on(event: string, handler: (event: unknown, ctx: ExtensionContext) => Promise<unknown>) {
 			handlers.set(event, handler);
 		},
@@ -74,6 +81,18 @@ test("team_reply routes direct replies with threading, validation, and delivery 
 	assert.ok(tools.get("team_reply").promptGuidelines.some((line: string) => line.includes("Receipt alone does not require")));
 	assert.ok(tools.get("team_send_message").promptGuidelines.some((line: string) => line.includes("use team_reply")));
 	assert.ok(tools.get("team_send_message").promptGuidelines.some((line: string) => line.includes("not batches of repetitive items") && line.includes("fresh subagents") && line.includes("machine-parseable")));
+
+	const note = await incoming;
+	assert.deepEqual(note.details.remoteSender, { machine: "remote-a", name: "Example Agent", agent_id: remote.from });
+	assert.equal(note.details.senderName, "Example Agent [machine: remote-a]");
+	assert.match(note.content, /Example Agent \[machine: remote-a\]/);
+	assert.ok(!JSON.stringify(note).includes("private-pin"));
+	// No gateway exists in this fixture. Even a failed reply knows the exact parent.
+	const failed = await replyTool.execute("remote", { reply_to: remote.id, text: "Fixture" });
+	assert.equal(failed.isError, true);
+	assert.equal(failed.details.to_name, "Example Agent");
+	assert.equal(failed.details.machine, "remote-a");
+	assert.deepEqual(JSON.parse(failed.content[0].text), { machine: "remote-a", to: remote.from, error: failed.details.error, persisted: false });
 
 	const inline = await replyTool.execute("call-1", {
 		reply_to: original.metadata.id,

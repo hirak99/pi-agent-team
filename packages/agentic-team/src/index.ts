@@ -76,6 +76,8 @@ function storeTeamReloadBridge(bridge: TeamReloadBridge): void {
 interface TeamNotificationDetails {
 	senderName: string;
 	senderAlias?: string;
+	/** Separate display fields for consumers; senderName remains the original native label. */
+	remoteSender?: { machine: string; name: string; agent_id: string };
 	messageId?: string;
 	delivery?: "inline" | "reference";
 }
@@ -200,6 +202,9 @@ export default function teamExtension(pi: ExtensionAPI) {
 					content: prompt,
 					details: {
 						senderName: sender.name,
+						...(message.metadata.origin ? { remoteSender: {
+							machine: message.metadata.origin.machine, name: message.metadata.origin.name, agent_id: message.metadata.from,
+						} } : {}),
 						...(sender.alias ? { senderAlias: sender.alias } : {}),
 						messageId: message.metadata.id,
 						delivery: message.metadata.delivery ?? "inline",
@@ -880,7 +885,8 @@ export default function teamExtension(pi: ExtensionAPI) {
 			}
 			if (original.metadata.origin) {
 				const answer = await network.send({ ...params, machine: original.metadata.origin.machine, to: original.metadata.from }, signal);
-				return toolResult(answer, !!answer.error);
+				// Display metadata from the verified parent, not part of the gateway or model-facing receipt.
+				return { ...toolResult(answer, !!answer.error), details: { ...answer, to_name: original.metadata.origin.name } };
 			}
 			if (params.retry_of !== undefined) throw new Error("retry_of is for remote messages only");
 			const message = await sendDirectMessage(

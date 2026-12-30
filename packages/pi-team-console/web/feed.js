@@ -161,8 +161,9 @@ function feedHtml() {
 				const open = Boolean(c.tool) && store.openTool === c.id;
 				const attrs = c.tool ? ` data-tid="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${open}"` : "";
 				const text = toolChipText(c);
-				const title = c.tool?.subagentModels?.length ? `${toolChipLabel(c)}\n${c.tool.subagentModels.join(", ")}` : text;
-				chips += `<span data-mid="${esc(c.id)}" class="${chipClasses(c.tool, open)}"${attrs} title="${esc(title)}">${esc(text)}${c.tool?.state === "error" ? " ✗" : ""}</span>`;
+				const machine = c.tool?.machine;
+				const title = c.tool?.subagentModels?.length ? `${toolChipLabel(c)}\n${c.tool.subagentModels.join(", ")}` : machine ? `${text} · ${machine}` : text;
+				chips += `<span data-mid="${esc(c.id)}" class="${chipClasses(c.tool, open)}"${attrs} title="${esc(title)}">${partyLabel(text, machine)}${c.tool?.state === "error" ? " ✗" : ""}</span>`;
 				if (open) details += toolDetailHtml(c);
 			}
 			i--;
@@ -174,13 +175,20 @@ function feedHtml() {
 	return html + tail;
 }
 
+/** Remote display names are untrusted plain text, even on a Markdown-capable note. */
+function partyLabel(text, machine) {
+	if (!machine) return esc(text);
+	return `<bdi>${esc(text)}</bdi> <bdi class="machine" title="Remote machine" dir="ltr">${esc(machine)}</bdi>`;
+}
+
 /** A notification note; one that carries its text is clickable and opens it underneath (one open at a time, like tool chips). */
 function noteHtml(m) {
-	if (!m.body) return `<div class="note" data-mid="${esc(m.id)}"><div class="md">${md(m.id, m.text, false)}</div></div>`;
+	const label = m.machine ? partyLabel(m.text, m.machine) : md(m.id, m.text, false);
+	if (!m.body) return `<div class="note" data-mid="${esc(m.id)}"><div class="md">${label}</div></div>`;
 	const open = store.openTool === m.id;
 	return (
 		`<div class="note clickable${open ? " open" : ""}" data-mid="${esc(m.id)}" data-tid="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${open}" title="Click to read">` +
-		`<div class="md">${md(m.id, m.text, false)}</div></div>` +
+		`<div class="md">${label}</div></div>` +
 		(open ? `<div class="tdetail"><div class="thead">${esc(fmtTime(m.ts))}</div><pre data-detail="${esc(m.id)}">${esc(m.body)}</pre></div>` : "")
 	);
 }
@@ -206,7 +214,7 @@ function toolDetailHtml(m) {
 	const models = t.subagentModels ?? [];
 	const showArgs = !toolOutput.replacesDetail(m) || (store.searchHit?.messageId === m.id && store.searchHit.field === "detail");
 	return (
-		`<div class="tdetail"><div class="thead"><b>${esc(toolChipLabel(m))}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
+		`<div class="tdetail"><div class="thead"><b>${partyLabel(toolChipLabel(m), t.machine)}</b><br>${esc(t.name)} · started ${esc(fmtTime(m.ts))} · ${esc(stateText(t))}</div>` +
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
 		(!showArgs ? "" : t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
 		toolOutput.html(m, esc) +

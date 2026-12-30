@@ -80,6 +80,7 @@ export interface NewMessage {
 	attachments?: ImageRef[];
 	replyTo?: ChatMessage["replyTo"];
 	tool?: ChatMessage["tool"];
+	machine?: string;
 	body?: string;
 	ts?: string;
 }
@@ -305,6 +306,7 @@ export class HubStore {
 			...(input.attachments ? { attachments: input.attachments } : {}),
 			...(input.replyTo ? { replyTo: input.replyTo } : {}),
 			...(input.tool ? { tool: input.tool } : {}),
+			...(input.machine ? { machine: input.machine } : {}),
 			...(input.body ? { body: input.body } : {}),
 		};
 		const file = this.historyFile(key);

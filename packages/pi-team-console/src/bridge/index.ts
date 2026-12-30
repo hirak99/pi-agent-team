@@ -17,6 +17,7 @@ import type { PromptImage } from "../prompt-images.ts";
 import { MAX_IMAGE_BYTES, sniffImage } from "../image.ts";
 import { STATUS_ITEMS_MAX } from "../protocol.ts";
 import { lookupToolOutput } from "../tool-output.ts";
+import { remoteParty, remoteRecipient } from "../remote-party.ts";
 import { taskChip } from "../task-chip.ts";
 import { MAX_MODEL_OPTIONS, parseModelPreset } from "../model-picker.ts";
 import { allowsModelSwitch, isModelSwitchList, webModelArgs } from "../model-switch.ts";
@@ -1239,6 +1240,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		client.send({
 			type: "tool",
 			label: toolLabel(event.toolName, event.args),
+			...(event.toolName === "team_send_message" && event.args?.machine !== undefined ? { scoped: true } : {}),
 			...(typeof event.toolCallId === "string" ? { toolCallId: event.toolCallId } : {}),
 			toolName: String(event.toolName ?? "").slice(0, 60),
 			...(detail ? { detail } : {}),
@@ -1257,14 +1259,20 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		pushStatus();
 		if (typeof event.toolCallId === "string") {
 			const task = !event.isError && taskChip(event.toolName, event.result?.details);
+			const details = event.result?.details;
+			const remote = (event.toolName === "team_send_message" || event.toolName === "team_reply") && remoteRecipient(details, () => {
+				const session = ctxRef?.sessionManager;
+				return sessionId && session?.getSessionId() === sessionId ? session.getBranch() : [];
+			});
 			client.send({
 				type: "toolEnd",
 				...(task ? { task } : {}),
 				toolCallId: event.toolCallId,
 				isError: event.isError === true,
 				...(typeof event.durationMs === "number" ? { durationMs: event.durationMs } : {}),
-				// A reply learns who it went to from its own result.
-				...(event.toolName === "team_reply" && typeof event.result?.details?.to === "string" && event.result.details.to.length <= 60 ? { target: event.result.details.to } : {}),
+				...(remote ? { remote } : {}),
+				// Only local replies use the hub's registry. Older hubs must not resolve remote UUIDs.
+				...(event.toolName === "team_reply" && details?.machine === undefined && typeof details?.to === "string" && details.to.length <= 60 ? { target: details.to } : {}),
 			});
 		}
 		if (/^(job_|watch_|Task)/.test(String(event.toolName))) void refreshCounts();
@@ -1286,7 +1294,8 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		if (message.role === "custom") {
 			if (message.display === false) return;
 			const body = noteBody(message.content);
-			client.send({ type: "message", role: "note", text: customNoteText(message.customType, message.details), ...(body ? { body } : {}) });
+			const remote = message.customType === "team-message-notification" && remoteParty(message.details?.remoteSender);
+			client.send({ type: "message", role: "note", text: customNoteText(message.customType, message.details), ...(remote ? { remote } : {}), ...(body ? { body } : {}) });
 			void refreshCounts();
 			return;
 		}

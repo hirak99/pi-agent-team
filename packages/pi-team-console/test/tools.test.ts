@@ -192,6 +192,36 @@ test("a team message chip names its recipient, and ids the registry does not kno
 	}
 });
 
+test("remote note and chip snapshots survive restart without recording bodies, rosters or gateway metadata", async () => {
+	let fx = await fixture(undefined, undefined, { messageDetails: false, toolDetails: false });
+	try {
+		const browser = await viewing(fx);
+		const bridge = await openBridge(fx);
+		const remote = { machine: "remote-a", name: "Review <Desk>", peer: "not-for-chat" };
+		bridge.send({ type: "message", role: "note", text: "old label", body: "not-for-chat", remote });
+		bridge.send({ type: "message", role: "note", text: "old label", remote: { machine: "remote-b" } });
+		bridge.send({ type: "message", role: "note", text: "unchanged [machine: legacy]" });
+		for (const toolName of ["team_send_message", "team_reply", "bash"]) {
+			bridge.send({ type: "tool", label: toolName, toolName, toolCallId: toolName, detail: "not-for-chat" });
+			bridge.send({ type: "toolEnd", toolCallId: toolName, remote, durationMs: 15, isError: toolName === "team_reply" });
+		}
+		await browser.waitFor(m => update(m) && m.tool.callId === "bash");
+		browser.close();
+		bridge.close();
+		fx = await fx.restart();
+		const saved = (await fx.hub.store.tail(KEY)).messages;
+		assert.deepEqual(saved.map(m => [m.tool?.label ?? m.text, m.tool?.machine ?? m.machine, m.tool?.state]), [
+			["🔔 team-message · Review <Desk>", "remote-a", undefined],
+			["🔔 team-message", "remote-b", undefined],
+			["unchanged [machine: legacy]", undefined, undefined],
+			["📨 → Review <Desk>", "remote-a", "ok"], ["📨 ↩ Review <Desk>", "remote-a", "error"], ["bash", undefined, "ok"],
+		]);
+		assert.ok(!JSON.stringify(saved).includes("not-for-chat"));
+	} finally {
+		await fx.cleanup();
+	}
+});
+
 test("a reply's recipient from the result is used only for team_reply, only when known, and survives a restart", async () => {
 	let fx = await fixture();
 	try {

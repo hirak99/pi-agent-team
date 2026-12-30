@@ -963,6 +963,44 @@ test("after a start or reload the counts are retried until the jobs and watch ex
 	}
 });
 
+test("federated notes and direct chips use structured machine-scoped names, never local UUIDs or body text", async () => {
+	await withExtension(async ({ fx, browser, fake, ctx }) => {
+		const id = "aaaaaaaa-1111-4111-8111-111111111111";
+		const machine = "remote-a";
+		fx.registry.agents.push({ sessionId: "collision", registryId: id, name: "Local only", teams: [], cwd: "/work", status: "active" });
+		await fx.hub.syncRegistry();
+		const agents = [{ machine, agent_id: id, name: "Remote", alias: "Example / Desk" }, { machine: "remote-b", agent_id: id, name: "Wrong" }];
+		Object.assign(ctx.sessionManager, { getBranch: () => [
+			{ type: "message", message: { role: "toolResult", toolName: "team_search_agents", details: { agents } } },
+			{ type: "message", message: { role: "toolResult", toolName: "bash", details: { agents: [{ machine, agent_id: id, name: "Fake" }] } } },
+		] });
+		const details = { senderName: "Example Agent [machine: remote-a]", remoteSender: { machine, agent_id: id, name: "Example Agent" } };
+		await fake.fire("message_end", { message: { role: "custom", customType: "team-message-notification", display: true, details, content: "[machine: wrong]" } }, ctx);
+		const note = await browser.waitFor(messageWith("🔔 team-message · Example Agent"));
+		assert.equal(note.message.machine, machine);
+		assert.equal(note.message.body, "[machine: wrong]");
+		const run = async (toolCallId: string, toolName: string, result: object, isError = false) => {
+			const call = { toolCallId, toolName };
+			const args = toolName === "team_reply" ? { reply_to: "parent" } : { machine, to: id };
+			await fake.fire("tool_execution_start", { ...call, args }, ctx);
+			const chip = await browser.waitFor((m): m is Extract<HubToBrowser, { type: "message" }> => m.type === "message" && m.message.tool?.callId === toolCallId);
+			assert.ok(!JSON.stringify(chip.message).includes("Local only"));
+			await fake.fire("tool_execution_end", { ...call, result: { details: result }, isError, durationMs: 8 }, ctx);
+			return (await browser.waitFor((m): m is Extract<HubToBrowser, { type: "toolUpdate" }> => m.type === "toolUpdate" && m.tool.callId === toolCallId)).tool;
+		};
+		const send = await run("send", "team_send_message", { machine, to: id, persisted: true });
+		assert.deepEqual([send.label, send.machine, send.state], ["📨 → Example / Desk", machine, "ok"]);
+		const reply = await run("reply", "team_reply", { machine, to: id, to_name: "Parent", persisted: null }, true);
+		assert.deepEqual([reply.label, reply.machine, reply.state, reply.durationMs], ["📨 ↩ Parent", machine, "error", 8]);
+		for (const name of ["team_reply", "team_send_message"]) {
+			const unknown = await run(name, name, { machine: "remote-c", to: id });
+			assert.deepEqual([unknown.machine, unknown.label], ["remote-c", name === "team_reply" ? "📨 ↩" : "📨 →"]);
+		}
+		const local = await run("self-machine", "team_send_message", { persisted: true });
+		assert.deepEqual([local.label, local.machine], ["📨 → Local only", undefined]);
+	});
+});
+
 test("a team_reply chip learns its recipient from the tool result and is renamed", async () => {
 	await withExtension(async ({ fx, browser, fake, ctx }) => {
 		const dev1 = "aaaaaaaa-1111-4111-8111-111111111111";

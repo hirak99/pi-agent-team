@@ -75,6 +75,12 @@ export interface TaskChip {
 /** What the console records about a tool call. Never the output. */
 export type ToolState = "running" | "ok" | "error" | "ended";
 
+/** Display only. Never forward a peer certificate, a roster, or a message body here. */
+export interface RemoteParty {
+	machine: string;
+	name?: string;
+}
+
 export interface ToolInfo {
 	callId: string;
 	name: string;
@@ -82,6 +88,10 @@ export interface ToolInfo {
 	detail?: string;
 	/** Replaces the chip text once more is known (a reply learns its recipient when it finishes). */
 	label?: string;
+	/** The remote machine for a direct team send or reply. */
+	machine?: string;
+	/** An explicit machine selector may also refer to this host. Wait for the result. */
+	scoped?: true;
 	/** Confirmed model references (or the Agent tool's resolved display name). */
 	subagentModels?: string[];
 	/** `ended`: the agent stopped (or disconnected) before reporting how the call finished. */
@@ -112,6 +122,8 @@ export interface ChatMessage {
 	replyTo?: { messageId: string; title: string };
 	/** Present on `tool` messages from a bridge that reports tool calls. */
 	tool?: ToolInfo;
+	/** Origin of a federated team notification. */
+	machine?: string;
 	/** Present on a `note` made from a notification: the full text, shown when the note is clicked. */
 	body?: string;
 }
@@ -463,11 +475,11 @@ export type BridgeToHub =
 			tmux?: TmuxHint;
 	  }
 	| { type: "status"; status: AgentStatus }
-	| { type: "message"; role: "user" | "assistant" | "note"; text: string; author?: MessageAuthor; body?: string }
-	| { type: "tool"; label: string; toolCallId?: string; toolName?: string; detail?: string }
+	| { type: "message"; role: "user" | "assistant" | "note"; text: string; author?: MessageAuthor; body?: string; remote?: RemoteParty }
+	| { type: "tool"; label: string; toolCallId?: string; toolName?: string; detail?: string; scoped?: true }
 	| { type: "toolModels"; toolCallId: string; models: string[] }
 	| { type: "toolOutputResult"; requestId: string; output?: ToolOutput }
-	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; task?: TaskChip; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
+	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; task?: TaskChip; remote?: RemoteParty; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
 	/** Every open question, whenever one opens or closes and on each connection. */

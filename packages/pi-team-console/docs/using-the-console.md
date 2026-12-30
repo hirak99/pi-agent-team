@@ -218,6 +218,9 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   requested, and `TaskList` shows the page returned at the time. Older calls
   may have fewer details. For the current task, use the **Tasks** page.
   Team messages, jobs and watches can also appear as [notification notes](configuration.md#notification-text).
+  For [federated messages](../../pi-team-federation/README.md), a blue badge identifies
+  the remote machine on incoming notes, sends and replies. If the agent's name isn't
+  available, the badge appears on its own. Older entries keep their original labels.
   The agent sees messages from people as `[Name (id: user-id)]: …`.
 - Long messages fold (> ~14 lines) unless they are flagged, highlighted,
   yours, or images.
