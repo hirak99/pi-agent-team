@@ -101,10 +101,12 @@ operations continue without it.
 - `status` shows `last_error` while a link is down. Check both ends. For
   example, `connection refused` suggests checking the forward and listener;
   `waiting for incoming connection` means no authenticated dialer has arrived.
-  The gateway logs connection changes and rejections to stderr, rate-limited.
-  Unauthenticated attempts are not attributed to a particular peer.
-- `validate` checks **all** pins and lists certificate expiry dates. Plan
-  replacement before the two-year expiry. An invalid peer certificate disables
+  **Use `status` or `check` for current state**, not the last log line. The
+  gateway limits repeated events to once per 30 seconds, so a quick reconnect
+  can go unlogged. Unauthenticated attempts are not attributed to a peer.
+- `validate` stops at the first error. Fix it and rerun until validation passes
+  and lists certificate expiry dates. Plan replacement before the two-year
+  expiry. An invalid peer certificate disables
   that peer in `serve` without disabling healthy links. Fix the named file,
   validate and restart. A bad local identity or invalid ACL prevents startup.
   Never accept a replacement pin solely to clear an error.
