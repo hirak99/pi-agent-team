@@ -91,7 +91,7 @@ test("both write tools share one guideline separating ETAs from recurring remind
 	const rule = timing("TaskCreate") ?? "";
 	assert.equal(timing("TaskUpdate"), rule);
 	assert.match(rule, /ETAs and deadlines in description.*ETA: 5 minutes.*Never infer a reminder/);
-	assert.match(rule, /timer only for recurring assignee reminders.*7d.*TaskCreate.*keep.*TaskUpdate.*null to disable/);
+	assert.match(rule, /timer only for recurring assignee reminders.*user's default.*TaskCreate.*keep.*TaskUpdate.*null to disable/);
 });
 
 test("TaskCreate and TaskUpdate normalize references and send only the supplied options", async () => {

@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { DEFAULT_TIMER, intervalMs } from "./timers.ts";
+import { intervalMs } from "./timers.ts";
 
 import type { Change, CreateOptions, ListOptions, TaskDetail, TaskSummary, UpdateOptions, Worklist } from "./api.ts";
 
@@ -22,7 +22,7 @@ const createParams = Type.Object({
 	description: Type.Optional(Type.String()),
 	assignee: Type.Optional(assignment),
 	blockedBy: Type.Optional(Type.Array(taskId)),
-	timer: timer(`Recurring assignee reminders only (30m, 12h, 2d, 1w; default ${DEFAULT_TIMER}; null disables).`),
+	timer: timer(`Recurring assignee reminders only (30m, 12h, 2d, 1w; omit for the user's default; null disables).`),
 }, { additionalProperties: false });
 
 const listParams = Type.Object({
@@ -148,7 +148,7 @@ function taskJson({ id, blockedBy, blocks, unresolvedBlockers, ...rest }: TaskDe
 /** Agents sent the real brief as a team message after assigning, so the assignee woke twice, first with only a title. */
 const BRIEF_GUIDELINE = "When assigning a task to another agent, put the full brief in its description: what to do, why, constraints, how to tell it is done and where results go. The assignment notice wakes the agent and delivers the description, which is enough for it to start. Do not send a separate team message about the same work. When handing off a task you own, update its description in the same TaskUpdate so it stands on its own. Put large material, such as logs or data, in a file and give its path.";
 
-const TIMING_GUIDELINE = `Put task ETAs and deadlines in description (e.g. "ETA: 5 minutes"). Never infer a reminder from them. Use timer only for recurring assignee reminders. Omit it for the ${DEFAULT_TIMER} default on TaskCreate or to keep the current interval on TaskUpdate. Use null to disable reminders.`;
+const TIMING_GUIDELINE = `Put task ETAs and deadlines in description (e.g. "ETA: 5 minutes"). Never infer a reminder from them. Use timer only for recurring assignee reminders. Omit it for the user's default on TaskCreate or to keep the current interval on TaskUpdate. Use null to disable reminders.`;
 
 export function registerWorklistTools(pi: ExtensionAPI, getWorklist: (ctx: ExtensionContext) => Worklist): void {
 	pi.registerTool({

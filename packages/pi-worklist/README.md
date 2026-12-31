@@ -54,11 +54,22 @@ open tasks you created, including delegated ones, use
 
 Put an ETA or deadline in `description`. It tells people when to expect the work
 without scheduling a reminder. Use `timer` only for **recurring reminders** to
-the current assignee while a task is open, including when blocked.
+the current assignee while a task is open. Blocked tasks get no reminders, and the
+countdown restarts when the last prerequisite clears.
 
-Omit `timer` for the **seven-day default** on creation or to keep the current
+Omit `timer` for the **default** on creation or to keep the current
 interval on update. Set it to a whole number of minutes, hours, days or weeks,
 or `null` for no reminders. Older tasks without a timer stay that way until you set one.
+
+The default is seven days. To change it for every agent on this machine, create
+`config.json` next to the database (normally `~/.pi/agent/pi-worklist/`):
+
+```json
+{ "defaultTimer": "2h" }
+```
+
+`null` turns reminders off by default. The setting applies to tasks created
+afterwards, without a reload.
 
 ```js
 TaskCreate({ subject: "Check the build", description: "ETA: 5 minutes" })

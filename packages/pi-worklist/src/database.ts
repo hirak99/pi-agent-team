@@ -89,6 +89,12 @@ export function openDatabase(path: string): DatabaseSync {
 							THEN round(unixepoch(NEW.at, 'subsec') * 1000) + interval_ms END
 					WHERE task = NEW.task;
 				END;
+				CREATE TRIGGER IF NOT EXISTS timer_unblocked AFTER INSERT ON events
+				WHEN NEW.kind = 'unblocked' BEGIN
+					UPDATE task_timers SET lease = NULL, lease_until = NULL,
+						due = round(unixepoch(NEW.at, 'subsec') * 1000) + interval_ms
+					WHERE task = NEW.task AND due IS NOT NULL;
+				END;
 			`);
 		});
 		return db;

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Change, CreateOptions, Status, TaskDetail, UpdateOptions } from "./api.ts";
 import { destination, historicalPerson, person, type Owner, type Registration } from "./identity.ts";
 import { Notifications } from "./notifications.ts";
-import { DEFAULT_TIMER, isAssigner, setTimer, timerDetail } from "./timers.ts";
+import { defaultTimer, isAssigner, setTimer, timerDetail } from "./timers.ts";
 
 export interface Row {
 	id: number;
@@ -66,9 +66,11 @@ export class ChangeSet {
 	private readonly actor: Owner;
 	private readonly peers: Registration[];
 	private readonly notices: Notifications;
+	private readonly directory: string;
 	private readonly now = new Date().toISOString();
 
-	constructor(db: DatabaseSync, actor: Owner, peers: Registration[]) {
+	constructor(db: DatabaseSync, actor: Owner, peers: Registration[], directory: string) {
+		this.directory = directory;
 		this.db = db;
 		this.actor = actor;
 		this.peers = peers;
@@ -104,7 +106,7 @@ export class ChangeSet {
 		const { added } = changeLinks(this.db, id, options.blockedBy);
 		const current = task(this.db, id);
 		const blockers = unresolved(this.db, id);
-		const timer = options.timer === undefined ? DEFAULT_TIMER : options.timer;
+		const timer = options.timer === undefined ? defaultTimer(this.directory) : options.timer;
 		setTimer(this.db, id, timer, this.now);
 		this.record(id, "created", { subject: current.subject, timer, assigneeKey: assignee.key, assigneeName: assignee.name,
 			assigneeSession: assignee.session, status: "pending", blockedBy: added });

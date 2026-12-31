@@ -14,6 +14,12 @@ Each package is versioned and released independently.
 
 The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Watch, Background Jobs and Compact At.
 
+## Unreleased
+
+- You can set the default task reminder for your machine with `defaultTimer` in `~/.pi/agent/pi-worklist/config.json`.
+- Blocked tasks no longer send reminders. The countdown restarts when they unblock.
+- Reminders now suggest a longer timer for tasks that are waiting on something.
+
 ## 0.4.0 - 2026-12-31
 
 - After updating, run `/reload` in each idle Pi session.

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { dirname } from "node:path";
 import type { CreateOptions, ListOptions, Person, UpdateOptions, Worklist } from "./api.ts";
 import { openDatabase, transaction } from "./database.ts";
 import { bindingStamp, currentOwner, reconcile, type Resolver } from "./identity.ts";
@@ -71,7 +72,7 @@ export class LocalWorklist implements Worklist {
 		const ids = options.assignee && options.assignee !== "self" ? [options.assignee] : [];
 		const { resolved, bind } = await this.identities(ids);
 		return transaction(this.db, () => {
-			const changes = new ChangeSet(this.db, bind(), resolved?.agents ?? []);
+			const changes = new ChangeSet(this.db, bind(), resolved?.agents ?? [], dirname(this.path));
 			return "taskId" in options ? changes.update(options) : changes.create(options);
 		});
 	}

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { transaction } from "./database.ts";
 import { currentOwner, historicalPerson, type Owner } from "./identity.ts";
 
@@ -13,6 +15,20 @@ export function intervalMs(timer: string): number {
 		if (Number.isSafeInteger(ms) && ms <= 8_640_000_000_000_000 - Date.now()) return ms;
 	}
 	throw new Error("timer: use a positive whole interval like 30m, 12h, 7d or 2w, or null to disable.");
+}
+
+/** Read on every creation, so edits apply without a reload. */
+export function defaultTimer(directory: string): string | null {
+	const path = join(directory, "config.json");
+	try {
+		const value = JSON.parse(readFileSync(path, "utf8")).defaultTimer;
+		if (value === undefined) return DEFAULT_TIMER;
+		if (value !== null) intervalMs(value);
+		return value;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return DEFAULT_TIMER;
+		throw new Error(`Could not use ${path}. Expected {"defaultTimer": "2h"} (m, h, d or w) or null. Fix it, or set timer on this task.`);
+	}
 }
 
 /** The assigner is the actor who last changed ownership, not necessarily the
@@ -42,7 +58,8 @@ export function timerDetail(db: DatabaseSync, task: number) {
 // or acquire a write lock just because another agent has overdue work.
 const due = `SELECT r.task FROM task_timers r CROSS JOIN tasks t ON t.id = r.task
 	WHERE r.due <= ? AND (r.lease_until IS NULL OR r.lease_until <= ?)
-	AND t.assignee = ? AND t.status IN ('pending','in_progress')`;
+	AND t.assignee = ? AND t.status IN ('pending','in_progress')
+	AND NOT EXISTS (SELECT 1 FROM unresolved u WHERE u.task = r.task)`;
 
 export function hasReminders(db: DatabaseSync, owner: string, now: number) {
 	return !!db.prepare(`${due} LIMIT 1`).get(now, now, owner);
@@ -68,7 +85,9 @@ export function drainReminders(db: DatabaseSync, session: string, send: (id: str
 		});
 		if (rows.length > 20) lines.push(`Also due: ${rows.slice(20).map(row => `T#${row.id}`).join(", ")}.`);
 		if (count > rows.length) lines.push(`And ${count - rows.length} more. Use TaskList to review your open work.`);
-		return `⏰ Please follow up on ${count === 1 ? "this open task" : "these open tasks"}:\n${lines.join("\n")}`;
+		const ask = count === 1 ? "this open task. If it's waiting on something, set a longer timer."
+			: "these open tasks. For any task that's waiting on something, set a longer timer.";
+		return `⏰ Please follow up on ${ask}\n${lines.join("\n")}`;
 	});
 	if (!body) return;
 	try { send(lease, body); }

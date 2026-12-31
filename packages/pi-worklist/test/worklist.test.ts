@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { Worker } from "node:worker_threads";
@@ -75,7 +75,7 @@ test("new timers default to seven days; edits leave them alone, explicit reset r
 	assert.equal((await a.get(1)).subject, "Edited"); assert.equal((await a.list()).tasks.length, 2);
 });
 
-test("offline intervals coalesce by assignee; blocked and in-progress work repeat, closures pause until reopen", async t => {
+test("offline intervals coalesce by assignee; in-progress work repeats, blocked work waits, closures pause until reopen", async t => {
 	t.mock.timers.enable({ apis: ["Date"], now: clock });
 	const { session } = fixture(t);
 	const a = session("a"), b = session("b");
@@ -87,10 +87,10 @@ test("offline intervals coalesce by assignee; blocked and in-progress work repea
 	t.mock.timers.tick(750 * minute);
 	const resumed = session("a");
 	const all = (await Promise.all([notices(resumed), notices(session("a"))])).flat();
-	assert.equal(all.length, 1); assert.match(all[0]!, /T#1 — First.*30m.*T#2 — Waiting.*1h/s);
-	assert.doesNotMatch(all[0]!, /Not in reminder|Someone else/);
+	assert.equal(all.length, 1); assert.match(all[0]!, /T#1 — First.*30m/s);
+	assert.match(all[0]!, /this open task\. If it's waiting on something, set a longer timer\./);
+	assert.doesNotMatch(all[0]!, /Waiting|Not in reminder|Someone else/);
 	assert.equal((await resumed.get(1)).nextReminderAt, at(780));
-	assert.equal((await resumed.get(2)).nextReminderAt, at(810));
 	assert.deepEqual(await notices(resumed), []);
 	assert.match((await notices(b))[0]!, /T#3/);
 	t.mock.timers.tick(30 * minute);
@@ -105,6 +105,47 @@ test("offline intervals coalesce by assignee; blocked and in-progress work repea
 	assert.equal((await resumed.get(2)).nextReminderAt, at(960));
 	t.mock.timers.tick(60 * minute);
 	assert.match((await notices(resumed))[0]!, /Waiting/);
+});
+
+test("unblocking restarts the countdown", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session } = fixture(t);
+	const a = session("solo");
+	await a.create({ subject: "First", timer: null });
+	await a.create({ subject: "By completion", timer: "1h", blockedBy: [1] });
+	await a.create({ subject: "By removal", timer: "1h", blockedBy: [1] });
+	t.mock.timers.tick(300 * minute);
+	assert.deepEqual(await notices(a), []);
+	await a.update({ taskId: 3, removeBlockedBy: [1] });
+	await a.update({ taskId: 1, status: "completed" });
+	assert.equal((await a.get(2)).nextReminderAt, at(360));
+	assert.equal((await a.get(3)).nextReminderAt, at(360));
+	assert.ok((await notices(a)).every(body => !body.startsWith("⏰")));
+	t.mock.timers.tick(60 * minute);
+	const [due] = await notices(a);
+	assert.match(due!, /these open tasks\. For any task that's waiting/);
+	assert.match(due!, /By completion/); assert.match(due!, /By removal/);
+});
+
+test("config.json sets the default for new tasks only; a bad file fails only when it is needed", async t => {
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	const { session, path } = fixture(t);
+	const a = session("solo");
+	const config = (text: string) => writeFileSync(join(dirname(path), "config.json"), text);
+	await a.create({ subject: "Before" });
+	config('{"defaultTimer": "2h"}');
+	await a.create({ subject: "Two hours" });
+	config('{"defaultTimer": null}');
+	await a.create({ subject: "Off" });
+	config('{}');
+	await a.create({ subject: "Unset" });
+	assert.deepEqual(await Promise.all([1, 2, 3, 4].map(async id => (await a.get(id)).timer)), ["7d", "2h", null, "7d"]);
+	for (const bad of ['{"defaultTimer": "soon"}', '{"defaultTimer": 2}', "null", "{"]) {
+		config(bad);
+		await assert.rejects(a.create({ subject: "Bad" }), /config\.json.*defaultTimer/);
+	}
+	await a.create({ subject: "Explicit", timer: "1d" });
+	assert.equal((await a.list()).tasks.length, 5);
 });
 
 test("only the current assigner can separately change a delegate's timer; reassignment resets the deadline and authority", async t => {
