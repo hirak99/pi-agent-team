@@ -233,6 +233,9 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
     `[Re: <title>]` and clears the flag (untick to keep it); **Reviewed** clears
     it without a reply.
   - **Highlight**: the agent calls `web_highlight`, shown as `★ N`.
+  - The agent can take either back with `web_withdraw`. It closes for everyone
+    and shows as withdrawn, with a reason, for as long as cleared items are kept.
+    One agent cannot have two open cards with the same title.
   - **Unread** per user; **Bookmark** 🔖 is private to you. An agent you have
     bookmarked shows a `🔖 N` chip in the sidebar (your own open bookmarks only,
     never anyone else's); the bookmarks themselves are on that agent's board, Mine tab.
@@ -534,6 +537,7 @@ descriptions tell agents how to use them.
 | --- | --- | --- |
 | `web_request_review` | `title`, optional `details` (markdown), optional `to` (user ids or `all`) | Ask the person for a decision. Posts a card and a board item; the answer arrives as `[Re: <title>]`. |
 | `web_highlight` | same | Keep a key result easy to find. |
+| `web_withdraw` | `title`, `reason` | Close the agent's own review or highlight once it is done or out of date. |
 | `web_list_users` | none | The ids and display names that `to` accepts. |
 | `web_send_image` | `path` or `base64`, optional `filename`, `caption` | Show an image in the chat. |
 

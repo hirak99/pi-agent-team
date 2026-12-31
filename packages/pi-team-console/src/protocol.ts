@@ -171,6 +171,10 @@ export interface Mark {
 	forYou?: boolean;
 	/** Sent to a browser only: it closed for this viewer because the flag was answered. */
 	answered?: boolean;
+	/** Set when the agent withdrew its own card. */
+	withdrawnReason?: string;
+	/** Sent to a browser only: it closed for this viewer because the agent withdrew it. */
+	withdrawn?: boolean;
 }
 
 // ─── Agents ──────────────────────────────────────────────────────────────────
@@ -482,6 +486,8 @@ export type BridgeToHub =
 	| { type: "toolEnd"; toolCallId: string; isError?: boolean; durationMs?: number; task?: TaskChip; remote?: RemoteParty; /** team_reply: id of the agent the reply went to, from the tool result. */ target?: string }
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
+	/** web_withdraw: close this agent's open cards with this title. Answered by `flagResult`. */
+	| { type: "withdraw"; requestId: string; title: string; reason: string }
 	/** Every open question, whenever one opens or closes and on each connection. */
 	| { type: "asks"; asks: AskView[] }
 	/** web_list_users. Answered by `usersResult`. */
@@ -528,13 +534,14 @@ export type HubToBridge =
 	/** A signed-in person answered a question. The hub checked who they are. */
 	| { type: "askAnswer"; id: string; choice: string; reason?: string; name: string }
 	| { type: "error"; message: string }
-	| { type: "flagResult"; requestId: string; ok: boolean; error?: string }
+	| { type: "flagResult"; requestId: string; ok: boolean; error?: string; closed?: number }
 	| { type: "usersResult"; requestId: string; users: Array<{ id: string; displayName: string }> };
 
 /** Longest title accepted for a flag or highlight; titles appear in `[Re: …]` quotes. */
 export const MARK_TITLE_MAX = 100;
 /** Longest details body accepted for a flag or highlight. */
 export const MARK_DETAILS_MAX = 20_000;
+export const WITHDRAW_REASON_MAX = 300;
 
 // ─── Browser <-> hub ─────────────────────────────────────────────────────────
 

@@ -92,6 +92,7 @@ export function setMarks(list) {
 	for (const mark of list) {
 		if (mark.kind === "bookmark" && (mark.state !== "set" || (mark.owner && store.user && mark.owner !== store.user.id))) continue;
 		const slot = store.markIndex.get(mark.messageId) ?? {};
+		if (mark.withdrawn) slot.withdrawn = mark;
 		if (mark.kind === "flag") {
 			// A set flag beats a cleared one.
 			if (!slot.flag || (slot.flag.state === "cleared" && mark.state === "set")) slot.flag = mark;

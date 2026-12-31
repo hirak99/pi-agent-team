@@ -6,7 +6,7 @@ import type { AgentStatus, BridgeToHub, HubToBridge, ModelRequest, PromptFromWeb
 import type { TmuxHint } from "../tmux.ts";
 
 type Reply = Extract<HubToBridge, { type: "flagResult" | "usersResult" }>;
-type RequestFrame = Extract<BridgeToHub, { type: "flag" | "listUsers" }>;
+type RequestFrame = Extract<BridgeToHub, { type: "flag" | "withdraw" | "listUsers" }>;
 
 const MAX_OUTBOX = 200;
 const MAX_BACKOFF_MS = 15_000;

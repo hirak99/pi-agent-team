@@ -101,6 +101,7 @@ function taglineHtml(marks) {
 	if (flag?.state === "set") return `<div class="tagline"><span>⚑ Review Needed · ${renderInline(flag.title)}</span></div>`;
 	if (highlight) return `<div class="tagline"><span>★ Highlight · ${renderInline(highlight.title)}</span></div>`;
 	if (flag) return `<div class="tagline"><span>⚑ Review Needed · ${renderInline(flag.title)}</span></div>`;
+	if (marks.withdrawn) return `<div class="tagline"><span>★ Highlight · ${renderInline(marks.withdrawn.title)}</span></div>`;
 	return "";
 }
 
@@ -121,7 +122,7 @@ function botHtml(m, marks, newestId) {
 	// An open flag or a highlight addressed to someone else is shown muted: it is in the chat for everyone to read,
 	// but it is not asking anything of you.
 	const forOthers = (flagSet ? marks.flag : marks.highlight)?.forYou === false;
-	const cls = (flagSet ? "flag" : marks.highlight ? "star" : marks.flag ? "cleared" : "") + (forOthers ? " other" : "");
+	const cls = (flagSet ? "flag" : marks.highlight ? "star" : marks.flag || marks.withdrawn ? "cleared" : "") + (forOthers ? " other" : "");
 	const name = agentLabel(selectedAgent()) || "agent";
 	const head = `<div class="msg bot ${cls}${store.shownMsg === m.id ? " show" : ""}" data-mid="${esc(m.id)}"><span class="avatar bot">🤖</span><div>` + whoHtml(name, m, marks) + addrHtml(marks);
 	if (m.role === "image") {
@@ -134,10 +135,13 @@ function botHtml(m, marks, newestId) {
 	const flagbar = flagSet && marks.flag.forYou !== false
 		? `<div class="flagbar">${canChat() ? '<button class="btn pri" data-act="reply">Reply</button>' : ""}<button class="btn" data-act="reviewed" data-mark="${esc(marks.flag.id)}">✓ Reviewed</button><span>open for ${esc(dur(marks.flag.at))}</span></div>`
 		: "";
-	const cleared = marks.flag?.state === "cleared" && !marks.highlight
-		? `<div class="cleared-note">✓ ${marks.flag.answered ? "Answered" : "Reviewed"} by ${esc(nameOf(marks.flag.clearedBy))}${marks.flag.clearedAt ? ` · ${esc(fmtTime(marks.flag.clearedAt))}` : ""}</div>`
-		: "";
-	return head + `<div class="bubble">${taglineHtml(marks)}<div class="body md"${foldAttrs}>${md(m.id, m.text, !!(marks.flag || marks.highlight), m.role === "assistant")}</div>` +
+	const { withdrawn } = marks;
+	const cleared = withdrawn && !marks.highlight && !flagSet
+		? `<div class="cleared-note withdrawn">Withdrawn by ${esc(nameOf(withdrawn.clearedBy))} · ${esc(fmtTime(withdrawn.clearedAt))}: ${esc(withdrawn.withdrawnReason)}</div>`
+		: marks.flag?.state === "cleared" && !marks.highlight
+			? `<div class="cleared-note">✓ ${marks.flag.answered ? "Answered" : "Reviewed"} by ${esc(nameOf(marks.flag.clearedBy))}${marks.flag.clearedAt ? ` · ${esc(fmtTime(marks.flag.clearedAt))}` : ""}</div>`
+			: "";
+	return head + `<div class="bubble">${taglineHtml(marks)}<div class="body md"${foldAttrs}>${md(m.id, m.text, !!(marks.flag || marks.highlight || marks.withdrawn), m.role === "assistant")}</div>` +
 		(foldable ? '<div class="more" hidden></div>' : "") + flagbar + cleared + `</div>${actionsHtml(marks, true)}</div></div>`;
 }
 
@@ -402,7 +406,7 @@ export function startQuote(messageId) {
 	const m = store.messages.find((x) => x.id === messageId);
 	if (!m) return;
 	const marks = store.markIndex.get(messageId) ?? {};
-	store.quote = { messageId, title: marks.flag?.title ?? marks.highlight?.title ?? firstWords(m), flagged: marks.flag?.state === "set" };
+	store.quote = { messageId, title: marks.flag?.title ?? marks.highlight?.title ?? marks.withdrawn?.title ?? firstWords(m), flagged: marks.flag?.state === "set" };
 	emit("quote");
 }
 

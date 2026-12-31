@@ -858,7 +858,7 @@ test("the image tool exists only once connected and accepts only real images", a
 
 test("review, highlight and user-list tools post cards, explain mistakes, and the old text tags do nothing", async () => {
 	await withExtension(async ({ fx, browser, fake, ctx }) => {
-		const names = ["web_send_image", "web_request_review", "web_highlight", "web_list_users"];
+		const names = ["web_send_image", "web_request_review", "web_highlight", "web_withdraw", "web_list_users"];
 		for (const name of names) {
 			assert.ok(fake.tools.get(name), `${name} registered once connected`);
 			assert.equal(typeof fake.tools.get(name).renderCall, "function", `${name} has a terminal call renderer`);
@@ -922,6 +922,44 @@ test("review, highlight and user-list tools post cards, explain mistakes, and th
 		await fake.fire("message_end", { message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "[Review Needed] not a tool call" }] } }, ctx);
 		await browser.waitFor(messageWith("[Review Needed] not a tool call"));
 		assert.equal(fx.hub.store.marksFor(KEY, "arnab").filter((mark) => mark.kind === "flag").length, 1);
+	});
+});
+
+test("an agent withdraws its own open cards by title, and open titles stay unique", async () => {
+	await withExtension(async ({ fx, browser, fake, ctx }) => {
+		const run = (name: string, params: Record<string, unknown>) => fake.tools.get(name).execute("w", params, undefined, undefined, ctx);
+		const none = await run("web_withdraw", { title: "Ship it?", reason: "Done" });
+		assert.match(none.content[0].text, /^You have no open cards/);
+
+		assert.equal((await run("web_request_review", { title: "Ship it?", to: ["all"] })).details.ok, true);
+		assert.equal((await run("web_highlight", { title: "Best run", to: ["arnab"] })).details.ok, true);
+		// The same title is taken for either kind, whatever its case.
+		for (const [name, title] of [["web_request_review", "ship IT?"], ["web_highlight", "Ship  it?"]] as const) {
+			const again = await run(name, { title, to: ["all"] });
+			assert.equal(again.details.ok, false);
+			assert.match(again.content[0].text, /^Another card with the title ".*" is already open\. Use a more specific title/);
+		}
+
+		const wrong = await run("web_withdraw", { title: "Ship", reason: "Done" });
+		assert.equal(wrong.content[0].text, 'No open card has that title. Your open cards: "Ship it?" (review), "Best run" (highlight).');
+		assert.match((await run("web_withdraw", { title: "Ship it?", reason: " " })).content[0].text, /^reason must be/);
+
+		// Still open while anyone it was for has not cleared it.
+		const review = fx.hub.store.marksFor(KEY, "arnab").find((mark) => mark.title === "Ship it?")!;
+		fx.hub.store.clearMark(review.id, "arnab");
+		const done = await run("web_withdraw", { title: "ship it?", reason: "Already shipped" });
+		assert.equal(done.content[0].text, "Withdrawn.");
+		const seen = (user: string) => fx.hub.store.marksFor(KEY, user).find((mark) => mark.id === review.id)!;
+		assert.equal(seen("johnny").withdrawn, true);
+		assert.equal(seen("johnny").withdrawnReason, "Already shipped");
+		assert.equal(seen("johnny").state, "cleared");
+		assert.equal(seen("arnab").withdrawn, undefined, "it stays reviewed for the person who had cleared it");
+		await browser.waitFor((m): m is Extract<HubToBrowser, { type: "marks" }> => m.type === "marks" && m.marks.some((mark) => mark.withdrawn === true || mark.id === review.id && mark.withdrawnReason === "Already shipped"));
+		assert.equal(fx.hub.store.flagSummary(KEY, "johnny").flags, 0);
+		assert.equal(fx.hub.store.answerFlags(KEY, review.messageId, "johnny").length, 0, "a late reply does not reopen or relabel it");
+
+		// The title is free again.
+		assert.equal((await run("web_request_review", { title: "Ship it?", to: ["all"] })).details.ok, true);
 	});
 });
 

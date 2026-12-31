@@ -449,16 +449,17 @@ export class HubStore {
 	 * (bookmarks, human highlights, older marks), the viewer's own clear, or an
 	 * answer to a flag. The earliest one counts.
 	 */
-	private closure(mark: Mark, viewer: string): { at: number; by: string; answered: boolean } | undefined {
-		const found: Array<{ at: number; by: string; answered: boolean }> = [];
-		const add = (iso: string | undefined, by: string | undefined, answered: boolean) => {
+	private closure(mark: Mark, viewer: string): { at: number; by: string; answered: boolean; withdrawn?: boolean } | undefined {
+		const found: Array<{ at: number; by: string; answered: boolean; withdrawn?: boolean }> = [];
+		const add = (iso: string | undefined, by: string | undefined, answered: boolean, withdrawn = false) => {
 			const at = Date.parse(iso ?? "");
-			if (Number.isFinite(at)) found.push({ at, by: by ?? "", answered });
+			if (Number.isFinite(at)) found.push({ at, by: by ?? "", answered, ...(withdrawn ? { withdrawn } : {}) });
 		};
-		if (mark.state === "cleared") add(mark.clearedAt ?? mark.at, mark.clearedBy, false);
+		if (mark.state === "cleared") add(mark.clearedAt ?? mark.at, mark.clearedBy, false, mark.withdrawnReason !== undefined);
 		if (mark.clears?.[viewer]) add(mark.clears[viewer], viewer, false);
 		if (mark.kind === "flag" && mark.answeredAt) add(mark.answeredAt, mark.answeredBy, true);
-		found.sort((a, b) => a.at - b.at);
+		// On a tie, what the viewer did themselves wins over a withdrawal.
+		found.sort((a, b) => a.at - b.at || Number(!!a.withdrawn) - Number(!!b.withdrawn));
 		return found[0];
 	}
 
@@ -486,6 +487,7 @@ export class HubStore {
 				state: closed ? "cleared" : "set",
 				...(closed ? { clearedBy: closed.by, clearedAt: new Date(closed.at).toISOString() } : {}),
 				...(closed?.answered ? { answered: true } : {}),
+				...(closed?.withdrawn ? { withdrawn: true } : {}),
 				forYou: this.isFor(mark, viewer),
 			});
 		}
@@ -630,6 +632,24 @@ export class HubStore {
 		const cleared = this.state.marks.filter((mark) => mark.agentKey === agentKey && mark.messageId === messageId && mark.kind === kind && this.closeFor(mark, by));
 		if (cleared.length > 0) this.touch();
 		return cleared;
+	}
+
+	/** The agent's own cards that are still open for at least one of these users. */
+	openAgentCards(agentKey: string, viewers: string[]): Mark[] {
+		return this.state.marks.filter((mark) => mark.agentKey === agentKey && mark.by === "agent" && mark.kind !== "bookmark" &&
+			viewers.some((viewer) => this.isFor(mark, viewer) && !this.closure(mark, viewer)));
+	}
+
+	/** Closes agent cards for everyone. */
+	withdraw(marks: Mark[], reason: string): void {
+		const now = new Date().toISOString();
+		for (const mark of marks) {
+			mark.state = "cleared";
+			mark.clearedBy = "agent";
+			mark.clearedAt = now;
+			mark.withdrawnReason = reason;
+		}
+		if (marks.length > 0) this.touch();
 	}
 
 	/** Records that someone replied to the flags on a message, closing them for every addressee. */

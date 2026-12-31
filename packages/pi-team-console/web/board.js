@@ -33,7 +33,8 @@ function card(m) {
 	const image = msg?.image ?? msg?.attachments?.[0];
 	const thumb = image ? `<img class="thumb" src="${esc(imagePath(image.id))}" loading="lazy" decoding="async" alt="">` : "";
 	let when;
-	if (off) when = `${m.answered ? "answered" : m.kind === "flag" ? "reviewed" : "removed"} by ${esc(nameOf(m.clearedBy))}${m.clearedAt ? ` · ${esc(fmtTime(m.clearedAt))}` : ""}`;
+	if (off && m.withdrawn) when = `withdrawn by ${esc(nameOf(m.clearedBy))} · ${esc(fmtTime(m.clearedAt))}: ${esc(m.withdrawnReason)}`;
+	else if (off) when = `${m.answered ? "answered" : m.kind === "flag" ? "reviewed" : "removed"} by ${esc(nameOf(m.clearedBy))}${m.clearedAt ? ` · ${esc(fmtTime(m.clearedAt))}` : ""}`;
 	else if (m.kind === "flag") when = `open ${esc(dur(m.at))}`;
 	else when = `${m.by === "agent" ? esc(agentLabel(selectedAgent())) : esc(nameOf(m.by))} · ${esc(fmtTime(m.at))}`;
 	const button = off ? "" : m.kind === "flag"

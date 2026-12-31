@@ -21,8 +21,9 @@ import { isThinkingLevel, MAX_MODEL_FAVORITES, MAX_MODEL_OPTIONS, parseModelPres
 import { allowsModelSwitch, webModelArgs } from "../model-switch.ts";
 import { isLayoutAgentId, LayoutDraftError, layoutReportsTo, loadTeamLayout, openTeamLayoutDraft, parseTeamLayout, projectTeamLayout, saveTeamLayoutDraft, type TeamLayout } from "../team-layout.ts";
 import { isSubagentTool, MAX_SUBAGENT_MODELS, reportedModelRef, subagentModelText } from "../subagent-model.ts";
-import { MARK_DETAILS_MAX, MARK_TITLE_MAX, PROTOCOL_VERSION, STATUS_ITEMS_MAX, TASK_ITEMS_MAX, taskBreakdownFor, NOTE_BODY_MAX, TOOL_DETAIL_MAX, excerpt, isReloadBlocker } from "../protocol.ts";
+import { MARK_DETAILS_MAX, MARK_TITLE_MAX, WITHDRAW_REASON_MAX, PROTOCOL_VERSION, STATUS_ITEMS_MAX, TASK_ITEMS_MAX, taskBreakdownFor, NOTE_BODY_MAX, TOOL_DETAIL_MAX, excerpt, isReloadBlocker } from "../protocol.ts";
 import type {
+	Mark,
 	AgentState,
 	StatusItem,
 	TaskItem,
@@ -1899,6 +1900,12 @@ export class Hub {
 				this.send(ws, { type: "flagResult", requestId: message.requestId, ...result });
 				return undefined;
 			}
+			case "withdraw": {
+				if (typeof message.requestId !== "string") return undefined;
+				const result = await this.withdrawCard(key, message);
+				this.send(ws, { type: "flagResult", requestId: message.requestId, ...result });
+				return undefined;
+			}
 			case "image": {
 				if (!(await this.recordable(key))) return undefined;
 				if (typeof message.dataBase64 !== "string") return undefined;
@@ -1940,6 +1947,10 @@ export class Hub {
 		if (request.details !== undefined && (typeof request.details !== "string" || request.details.length > MARK_DETAILS_MAX)) {
 			return fail(`details must be text of at most ${MARK_DETAILS_MAX} characters`);
 		}
+		// Open titles stay unique per agent, so that web_withdraw can name a card by its title.
+		if (this.openCards(key).some((mark) => mark.title.toLowerCase() === title.toLowerCase())) {
+			return fail(`Another card with the title "${title}" is already open. Use a more specific title, or, only if that card is out of date, withdraw it with web_withdraw.`);
+		}
 		const recipients = this.resolveRecipients(request.to);
 		if ("error" in recipients) return fail(recipients.error);
 		const viewers = this.usersWhoCanSee(key);
@@ -1964,6 +1975,31 @@ export class Hub {
 		this.broadcastMarks(key);
 		this.notifyCard(key, request.kind, recipients.ids).catch((error) => console.error("[pi-team-console] push failed:", error));
 		return { ok: true };
+	}
+
+	private openCards(key: string): Mark[] {
+		return this.store.openAgentCards(key, this.usersWhoCanSee(key));
+	}
+
+	private async withdrawCard(
+		key: string,
+		request: Extract<BridgeToHub, { type: "withdraw" }>,
+	): Promise<{ ok: true; closed: number } | { ok: false; error: string }> {
+		const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+		if (!(await this.recordable(key))) return fail("This session is not in the team registry, so it has no cards in the web UI.");
+		const clean = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
+		const title = clean(request.title);
+		const reason = clean(request.reason);
+		if (!reason || reason.length > WITHDRAW_REASON_MAX) return fail(`reason must be 1 to ${WITHDRAW_REASON_MAX} characters`);
+		const open = this.openCards(key);
+		const matches = open.filter((mark) => mark.title.toLowerCase() === title.toLowerCase());
+		if (matches.length === 0) {
+			const list = open.slice(-20).map((mark) => `"${mark.title}" (${mark.kind === "flag" ? "review" : "highlight"})`).join(", ");
+			return fail(list ? `No open card has that title. Your open cards: ${list}.` : "You have no open cards, so there is nothing to withdraw.");
+		}
+		this.store.withdraw(matches, reason);
+		this.broadcastMarks(key);
+		return { ok: true, closed: matches.length };
 	}
 
 	/**

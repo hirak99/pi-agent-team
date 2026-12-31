@@ -512,6 +512,7 @@ body:has(.mermaid-dialog[open]) .feed { overflow:hidden; }
 .btn:hover { border-color:var(--accent); }
 .btn.pri { background:var(--flag); color:#1a1006; border-color:var(--flag); font-weight:700; }
 .cleared-note { margin-top:6px; font-size:12px; color:var(--ok); }
+.cleared-note.withdrawn { color:var(--muted); }
 .quote { border-left:3px solid var(--mark); background:rgba(192,132,252,.1); padding:4px 10px; overflow-wrap:anywhere; border-radius:0 8px 8px 0; margin-bottom:6px; font-size:13px; color:var(--muted); cursor:pointer; }
 .quote b { color:var(--mark); }
 .body.collapsed { max-height:190px; overflow:hidden; position:relative; }

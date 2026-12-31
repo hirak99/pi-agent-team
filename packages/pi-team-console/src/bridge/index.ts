@@ -171,7 +171,7 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 	let responseUnsubscribers: Array<() => void> = [];
 	const pendingStatus = new Map<string, (tasks: Array<Record<string, unknown>> | undefined) => void>();
 	let toolRegistered = false;
-	const WEB_TOOL_NAMES = ["web_send_image", "web_request_review", "web_highlight", "web_list_users"];
+	const WEB_TOOL_NAMES = ["web_send_image", "web_request_review", "web_highlight", "web_withdraw", "web_list_users"];
 	const askBridge = new AskBridge(pushAsks, (text) => client?.send({ type: "message", role: "note", text }));
 	/** Identity of this runtime instance, for the process-wide owner slot. */
 	const self = {};
@@ -1179,6 +1179,33 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 		});
 		registerMarkTool("web_request_review", "flag");
 		registerMarkTool("web_highlight", "highlight");
+		pi.registerTool({
+			name: "web_withdraw",
+			label: "Withdraw Web UI Card",
+			description:
+				"Withdraw a review request or highlight you posted, once it is done or out of date, including when the person " +
+				"answered in ordinary chat instead of on the card. Closes your open card with this title for everyone; it stays " +
+				"in the chat marked withdrawn, with your reason. If no open card has the title, the reply lists your open ones.",
+			promptSnippet: "Withdraw your review request or highlight once it is done or out of date",
+			...toolRenderers("web_withdraw"),
+			parameters: Type.Object({
+				title: Type.String({ description: "The card's title" }),
+				reason: Type.String({ description: "Short reason, shown to the people it was for" }),
+			}),
+			async execute(_toolCallId, params): Promise<{ content: Array<{ type: "text"; text: string }>; details: { ok: boolean; error?: string; closed?: number } }> {
+				const fail = (text: string) => ({ content: [{ type: "text" as const, text }], details: { ok: false, error: text } });
+				if (!client?.connected) return fail("The web UI is not connected.");
+				try {
+					const reply = await client.request({ type: "withdraw", requestId: nextRequestId(), title: params.title, reason: params.reason });
+					if (reply.type !== "flagResult") return fail("Unexpected answer from the web UI hub.");
+					if (!reply.ok) return fail(reply.error ?? "The web UI rejected the request.");
+					const closed = reply.closed ?? 1;
+					return { content: [{ type: "text" as const, text: closed === 1 ? "Withdrawn." : `Withdrawn ${closed} cards with that title.` }], details: { ok: true, closed } };
+				} catch (error) {
+					return fail(error instanceof Error ? error.message : String(error));
+				}
+			},
+		});
 		pi.registerTool({
 			name: "web_list_users",
 			label: "List Web UI Users",

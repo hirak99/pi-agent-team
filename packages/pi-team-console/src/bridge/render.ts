@@ -10,10 +10,11 @@ export interface Style {
 	bold(text: string): string;
 }
 
-export type WebTool = "web_request_review" | "web_highlight" | "web_list_users" | "web_send_image";
+export type WebTool = "web_request_review" | "web_highlight" | "web_withdraw" | "web_list_users" | "web_send_image";
 
 interface ToolArgs {
 	title?: unknown;
+	reason?: unknown;
 	details?: unknown;
 	to?: unknown;
 	path?: unknown;
@@ -56,6 +57,11 @@ export function renderCallText(tool: WebTool, args: ToolArgs | undefined, style:
 			const to = addressees(a.to);
 			return `${head}${title ? ` ${style.fg("accent", title)}` : ""}${to ? ` ${style.fg("muted", `→ ${to}`)}` : ""}`;
 		}
+		case "web_withdraw": {
+			const title = oneLine(text(a.title), TITLE_MAX);
+			const reason = oneLine(text(a.reason), 60);
+			return `${style.fg("toolTitle", style.bold("✕ Withdraw card"))}${title ? ` ${style.fg("accent", title)}` : ""}${reason ? ` ${style.fg("muted", `“${reason}”`)}` : ""}`;
+		}
 		case "web_list_users":
 			return style.fg("toolTitle", style.bold("👥 List web UI users"));
 		case "web_send_image": {
@@ -86,6 +92,7 @@ export function renderResultText(tool: WebTool, args: ToolArgs | undefined, resu
 		return `${style.fg("success", `✓ ${users.length} user${users.length === 1 ? "" : "s"}`)}${users.length ? ` ${style.fg("muted", users.map((u) => `${u.id} (${u.displayName})`).join(", "))}` : ""}`;
 	}
 	if (tool === "web_send_image") return style.fg("success", "✓ image sent");
+	if (tool === "web_withdraw") return style.fg("success", "✓ card withdrawn");
 
 	const to = addressees(args?.to);
 	const done = style.fg("success", tool === "web_request_review" ? "✓ posted to the web UI; the answer will arrive as a [Re: …] message" : "✓ highlighted in the web UI");
