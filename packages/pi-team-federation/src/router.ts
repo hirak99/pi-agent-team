@@ -4,7 +4,7 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { MessageStore, readJson } from "pi-durable-inbox";
-import { allowed, check, record, uuid, type Config, type Peer } from "./config.ts";
+import { permits, check, record, uuid, type Config, type Peer } from "./config.ts";
 import { unknownDelivery, type Links } from "./links.ts";
 
 type Data = Record<string, unknown>;
@@ -95,13 +95,13 @@ export class Router {
 		return { agent_id: id, name: row.name, status: row.status, live, instance: row.instance_id };
 	}
 
-	/** Network input can only list allowed recipients, deliver to this machine, or query a sent message. */
+	/** Network input can only list exposed recipients, deliver to this machine, or query a sent message. */
 	async receive(peer: Peer, req: Data): Promise<Data> {
 		const { op, from, to, id, name } = req;
 		if (!uuid(from)) return invalid;
 		if (await this.localIdentity(from)) return op === "list" ? { agents: [] } : denied;
 		if (op === "list") {
-			const ids = new Set(peer.allow.map(r => r.to).filter(target => allowed(peer.allow, from, target)));
+			const ids = [...peer.expose.keys()].filter(target => permits(peer.expose, target, from));
 			const agents = [];
 			for (const target of ids) {
 				const agent = await this.agent(target);
@@ -109,7 +109,7 @@ export class Router {
 			}
 			return { agents };
 		}
-		if (!uuid(to) || !uuid(id) || !allowed(peer.allow, from, to)) return denied;
+		if (!uuid(to) || !uuid(id) || !permits(peer.expose, to, from)) return denied;
 		const recipient = await this.agent(to);
 		if (!recipient) return denied;
 		if (op === "status") {
@@ -135,15 +135,15 @@ export class Router {
 	}
 
 	private async discover(links: Links, peer: Peer, from: string) {
-		// Do not even send the caller's UUID if no outbound grant applies.
-		if (peer.send && !peer.send.some(rule => allowed(peer.send, from, rule.to))) return [];
+		// Do not even send the caller's UUID if it is not exposed to this peer.
+		if (!peer.expose.has(from)) return [];
 		const answer = await links.request(peer, { op: "list", from });
 		if (!Array.isArray(answer.agents) || answer.agents.length > 512) return;
 		const agents = [];
 		for (const row of answer.agents) {
 			if (!record(row) || !uuid(row.agent_id) || !safeName(row.name) || typeof row.live !== "boolean") return;
 			if (row.status !== undefined && row.status !== "active" && row.status !== "inactive") return;
-			if (allowed(peer.send, from, row.agent_id)) agents.push({ machine: peer.name, agent_id: row.agent_id,
+			if (permits(peer.expose, from, row.agent_id)) agents.push({ machine: peer.name, agent_id: row.agent_id,
 				name: row.name, live: row.live, status: row.status ?? (row.live ? "active" : "unknown") });
 		}
 		return agents;
@@ -169,7 +169,7 @@ export class Router {
 		if (op === "status") {
 			const saved = this.route(id);
 			if (saved?.direction !== "out" || saved.peer !== peer.id || saved.sender !== from) return denied;
-			if (!allowed(peer.send, from, saved.recipient)) return outboundDenied;
+			if (!permits(peer.expose, from, saved.recipient)) return outboundDenied;
 			const answer = await links.request(peer, { op, id, from, to: saved.recipient });
 			if (!instant(answer.created_at) || !(answer.read_at === null || instant(answer.read_at))) return refusal(answer, "status");
 			return { message_id: id, machine, from, to: saved.recipient, created_at: answer.created_at,
@@ -177,7 +177,7 @@ export class Router {
 		}
 		if (op !== "send" || !uuid(to) || !validMessage(req)) return invalid;
 		const { text, delivery, reply } = req;
-		if (!allowed(peer.send, from, to)) return outboundDenied;
+		if (!permits(peer.expose, from, to)) return outboundDenied;
 		if (!safeName(caller.name)) return { error: "invalid_sender_name" };
 		if (reply !== null && !this.thread(reply, "in", peer, from, to)) return denied;
 		if (req.retry === true && !this.route(id)) return { error: "unknown_retry_id" };

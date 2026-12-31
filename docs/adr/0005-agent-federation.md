@@ -83,7 +83,7 @@ Hermes:
 {
   "name": "hermes",
   "listen": "127.0.0.1:9876",
-  "peers": { "atlas": { "allow": ["11111111-1111-4111-8111-111111111111"] } }
+  "peers": { "atlas": { "expose": { "11111111-1111-4111-8111-111111111111": "*" } } }
 }
 ```
 
@@ -93,23 +93,17 @@ Atlas:
 {
   "name": "atlas",
   "peers": {
-    "hermes": { "connect": "127.0.0.1:9876", "allow": ["22222222-2222-4222-8222-222222222222"] }
+    "hermes": { "connect": "127.0.0.1:9876", "expose": { "22222222-2222-4222-8222-222222222222": "*" } }
   }
 }
 ```
 
-`allow` lists **local recipients** exposed to that peer. Here, Hermes agents
-can contact Atlas's Research Agent, and Atlas agents can contact Hermes's Dev
-Agent. An owner can narrow a grant to particular sending agents and restrict
-outgoing contacts. No grant means no access. A connection alone grants nothing.
-
-`expose` is the usual form: each owner lists their own agents for a peer, and
-every listed agent can talk with every agent the other side lists. It replaces
-`allow` and `send` for that peer, which remain for choosing individual pairs.
-
-```json
-{ "peers": { "atlas": { "expose": ["11111111-1111-4111-8111-111111111111"] } } }
-```
+`expose` lists **local agents** that may talk with that peer. Here, the two
+listed agents can message each other. The value is `"*"` for every agent the
+peer exposes, or a list of remote agent UUIDs to limit it. A pair works both
+ways or not at all, and both owners must permit it. There are no separate
+incoming and outgoing rules, since nothing here needs one-way messaging.
+Unlisted agents have no access. A connection alone grants nothing.
 
 Apply the same rules to discovery and delivery. Show only agents the caller
 may contact. Check again at send time, including replies. A reply is not a way
@@ -182,7 +176,7 @@ only after the message file and containing directory have been synced to disk.
 
 Bound the wait for a response. Do not queue sends for an offline machine or
 silently resend on reconnect. An offline **agent** is different: its machine
-can still accept mail. This does not change local send rules or start an agent.
+can still accept mail. This does not change access rules or start an agent.
 
 If confirmation was lost, the sender can check status or retry with the same
 ID. An identical retry after a restart must not enqueue another copy. With the

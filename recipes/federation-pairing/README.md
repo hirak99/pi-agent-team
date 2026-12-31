@@ -19,11 +19,11 @@ that can initiate SSH:
    SHA-256 fingerprint against the source, then pin it as `peers/NAME.crt`.
    Skip matching pins. Stop on any mismatch. No manual fingerprint relay needed.
 4. **Merge [access rules](../../packages/pi-team-federation/README.md#give-agents-access).**
-   On each host, list that host's approved agents in `expose` for the other
-   machine. Everyone listed on one side can talk to everyone listed on the
-   other. If only some pairs are approved, use `allow` and `send` instead. Use
-   `"expose": []` for monitoring only. Preserve unrelated peers. Only `monitor`
-   sets `connect`; `primary` sets `listen`.
+   On each host, add that host's approved agent UUIDs to `expose` for the other
+   machine. Use `"*"` to let an agent talk with everyone the other side exposes,
+   or a list of remote UUIDs if only some pairs are approved. Leave `expose` out
+   for monitoring only. Preserve unrelated peers. Only `monitor` sets `connect`;
+   `primary` sets `listen`.
 5. **Validate.** Back up changed configs privately, replace atomically and run
    `pi-team-federation validate` on both hosts. Check the grants agree. Report
    what changed and stop here unless activation is authorized.

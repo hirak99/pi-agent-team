@@ -48,7 +48,7 @@ dir="${PI_TEAM_DIR:-$HOME/.pi/agentic-team}/federation"
    Never transfer `private.key`. Don't overwrite an existing pin without
    verifying the change. A forwarded port alone does not establish trust.
 3. For link monitoring alone no agent needs to be exposed. Use the following
-   `config.json` files. Set ACLs below if you want messaging as well.
+   `config.json` files. To exchange messages, also [expose agents](#give-agents-access).
 
 On `primary`:
 
@@ -56,7 +56,7 @@ On `primary`:
 {
   "name": "primary",
   "listen": "127.0.0.1:9876",
-  "peers": { "monitor": { "allow": [] } }
+  "peers": { "monitor": {} }
 }
 ```
 
@@ -65,7 +65,7 @@ On `monitor`:
 ```json
 {
   "name": "monitor",
-  "peers": { "primary": { "connect": "127.0.0.1:9876", "allow": [] } }
+  "peers": { "primary": { "connect": "127.0.0.1:9876" } }
 }
 ```
 
@@ -155,48 +155,45 @@ exit 1
 
 ## Give agents access
 
-Use `team_get_self_uuid` or the local `team_search_agents` to find the actual
-UUIDs on each side. In each peer entry, list the **local** agents you want to
-expose to that machine:
+In each peer entry, `expose` lists **your own** agents that may talk with that
+machine. Each key is a local agent UUID. Find it with `team_get_self_uuid` or
+the local `team_search_agents`. Names aren't accepted, because agents can
+rename themselves.
 
-```json
-{ "expose": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"] }
-```
-
-Every agent listed on one side can message every agent listed on the other,
-including replies. Agents you don't list can't send or receive across. Missing
-or empty means nobody. To add an agent, add its ID on its own machine and
-restart that gateway.
-
-Both machines must use `expose` for unlisted agents to be kept from sending,
-because each gateway controls its own agents' outgoing messages.
-
-### Choosing pairs instead
-
-To allow only some pairs, replace `expose` with these two rules. A peer entry
-can't mix the two forms.
-
-- `allow`: **local recipients** this peer's agents can discover and contact.
-  Missing or empty means nobody. A UUID grants access to that recipient from
-  all agents on the peer. To narrow it, use `{ "from": ["…"], "to": "…" }`.
-- `send`: optional extra restriction on **outgoing** discovery and messaging.
-  Same format, with local senders and remote recipients. Omit to follow the
-  other machine's grants; `[]` blocks all outbound contacts to this peer.
-
-Example `monitor` entry in `primary`'s `peers`. Only the named monitor UUID
-can contact the named primary UUID. For two-way messaging, configure the
-reverse grant on `monitor`. Replies are checked too. `outbound_denied` means
-this machine's rules forbid contact. `recipient_unavailable` deliberately does
-not distinguish a remote refusal from a missing recipient.
+For example, `primary` exposes two agents to `monitor`:
 
 ```json
 {
-  "allow": [{
-    "from": ["11111111-1111-4111-8111-111111111111"],
-    "to": "22222222-2222-4222-8222-222222222222"
-  }]
+  "name": "primary",
+  "listen": "127.0.0.1:9876",
+  "peers": {
+    "monitor": {
+      "expose": {
+        "11111111-1111-4111-8111-111111111111": "*",
+        "22222222-2222-4222-8222-222222222222": ["33333333-3333-4333-8333-333333333333"]
+      }
+    }
+  }
 }
 ```
+
+The value says which agents on the other machine that agent may talk with:
+
+- `"*"`: every agent the other machine exposes to you.
+- A list of their UUIDs: only those agents.
+
+Agents you don't list can't send or receive across. A missing or empty `expose`
+means nobody.
+
+Messaging always works both ways. Both machines must permit a pair, so each
+needs its own `expose` entry, and a list on either side is enough to limit the
+pair. To let all your listed agents talk, use `"*"` on both machines. Adding an
+agent then needs one entry on its own machine. Restart the gateway after any
+change.
+
+`outbound_denied` means your own `expose` doesn't permit the pair.
+`recipient_unavailable` doesn't distinguish a remote refusal from a missing
+recipient.
 
 Pair only machines you trust. Each gateway vouches for its own agents. Like
 Agentic Team, the local socket and registry trust the OS account; agents running

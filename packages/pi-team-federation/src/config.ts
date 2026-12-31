@@ -52,34 +52,28 @@ function certificate(dir: string, file: string, machine: string) {
 	return cert;
 }
 
-type Rule = { from: string[]; to: string };
-/** An outbound rule without `to` lets its senders try any remote recipient; the peer still decides. */
-type SendRule = { from: string[]; to?: string };
+/** Which remote agents each local agent may talk with. A pair works both ways or not at all. */
+export type Expose = Map<string, "*" | Set<string>>;
+
 export type Peer = {
 	name: string; id: string; cert: string; expires: number; connect: number | undefined;
-	allow: Rule[]; send: SendRule[] | undefined;
+	expose: Expose;
 };
 
-/** Shorthand for both directions: these local agents, with whatever the peer exposes back. */
-function exposure(input: unknown): { allow: Rule[]; send: SendRule[] } {
-	check(Array.isArray(input) && input.length <= 512 && input.every(uuid), "expose: use a list of local agent UUIDs");
-	// An empty from means any sender, so no exposed agents must mean no send rule at all.
-	return { allow: input.map(to => ({ to, from: [] })), send: input.length ? [{ from: input }] : [] };
+export function permits(expose: Expose, local: string, remote: string) {
+	const who = expose.get(local);
+	return who === "*" || (who?.has(remote) ?? false);
 }
 
-/** Rules always name one destination UUID. An omitted from means any registered sender. */
-function rules(input: unknown): Rule[] {
-	check(Array.isArray(input) && input.length <= 512);
-	return input.map((item) => {
-		if (uuid(item)) return { to: item, from: [] };
-		check(record(item) && Object.keys(item).every(k => ["from", "to"].includes(k)) && uuid(item.to) &&
-			Array.isArray(item.from) && item.from.length && item.from.every(uuid), "Use destination UUIDs or {from: [UUID, ...], to: UUID}");
-		return { from: item.from, to: item.to };
-	});
-}
-
-export function allowed(rules: SendRule[] | undefined, from: string, to?: string) {
-	return rules === undefined || rules.some(rule => (rule.to === undefined || rule.to === to) && (!rule.from.length || rule.from.includes(from)));
+function exposure(machine: string, input: unknown): Expose {
+	const help = `${machine}: expose maps each local agent UUID to "*" or a list of remote agent UUIDs`;
+	check(record(input) && Object.keys(input).length <= 512, help);
+	return new Map(Object.entries(input).map(([local, who]): [string, "*" | Set<string>] => {
+		check(uuid(local), help);
+		if (who === "*") return [local, "*"];
+		check(Array.isArray(who) && who.length > 0 && who.length <= 512 && who.every(uuid), help);
+		return [local, new Set<string>(who)];
+	}));
 }
 
 export function load(root: string, mode: "validate" | "serve" = "validate") {
@@ -98,15 +92,13 @@ export function load(root: string, mode: "validate" | "serve" = "validate") {
 	const disabled = new Map<string, string>();
 	const ids = new Set([identity.fingerprint256]);
 	for (const [machine, entry] of Object.entries(raw.peers)) {
-		check(label(machine) && machine !== name && peers.size + disabled.size < 64 && record(entry) &&
-			Object.keys(entry).every(k => ["connect", "allow", "send", "expose"].includes(k)));
+		check(label(machine) && machine !== name && peers.size + disabled.size < 64 && record(entry));
+		check(entry.allow === undefined && entry.send === undefined, `${machine}: allow and send were replaced by expose (see the README)`);
+		check(Object.keys(entry).every(k => ["connect", "expose"].includes(k)));
 		const connect = entry.connect === undefined ? undefined : port(entry.connect);
 		check(connect !== undefined || listen !== undefined, "Each peer must connect or have a listener");
 		check(connect === undefined || connect !== listen, `${machine}: connect points to this gateway's own listener`);
-		check(entry.expose === undefined || (entry.allow === undefined && entry.send === undefined),
-			`${machine}: use either expose or allow/send, not both`);
-		const { allow, send } = entry.expose !== undefined ? exposure(entry.expose)
-			: { allow: rules(entry.allow ?? []), send: entry.send === undefined ? undefined : rules(entry.send) };
+		const expose = exposure(machine, entry.expose ?? {});
 		let cert: X509Certificate;
 		try { cert = certificate(dir, `peers/${machine}.crt`, machine); }
 		catch (error) {
@@ -119,7 +111,7 @@ export function load(root: string, mode: "validate" | "serve" = "validate") {
 		const id = cert.fingerprint256;
 		check(!ids.has(id), "Duplicate machine identity");
 		ids.add(id);
-		peers.set(machine, { name: machine, id, cert: cert.toString(), expires: Date.parse(cert.validTo), connect, allow, send });
+		peers.set(machine, { name: machine, id, cert: cert.toString(), expires: Date.parse(cert.validTo), connect, expose });
 	}
 	if (listen && peers.size && !disabled.size) check([...peers.values()].some(p => !p.connect),
 		"Unused listener: all peers have connect. Set connect on only one side of each pair.");

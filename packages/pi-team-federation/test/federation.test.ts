@@ -92,8 +92,8 @@ async function fixture(t: TestContext) {
 		for (const h of [a, b]) initialize(h.root, h.name);
 		await copyFile(join(a.dir, "public.crt"), join(b.dir, "peers/alpha.crt"));
 		await copyFile(join(b.dir, "public.crt"), join(a.dir, "peers/beta.crt"));
-		await a.config({ listen, peers: { beta: { allow: [{ from: [b.id], to: a.id }] } } });
-		await b.config({ peers: { alpha: { connect: listen, allow: [b.id] } } });
+		await a.config({ listen, peers: { beta: { expose: { [a.id]: "*" } } } });
+		await b.config({ peers: { alpha: { connect: listen, expose: { [b.id]: "*" } } } });
 	}
 	async function start() {
 		await a.start(); await b.start();
@@ -165,12 +165,13 @@ test("one connection: filtered discovery, reference, receipt, transparent inline
 	assert.equal(b.notices.length, 1);
 });
 
-test("ACL checks sender, current grants, and local outbound policy; stopped recipients retain mail", async t => {
+test("a list limits an agent to the named remote agents; stopped recipients retain mail", async t => {
 	const { a, b, pair, start, listen } = await fixture(t);
 	await pair();
 	const stopped = await b.register("Standby");
 	await b.store.deactivate(stopped.agent_id, stopped.instance_id);
-	await b.config({ peers: { alpha: { connect: listen, allow: [stopped.agent_id, { to: b.id, from: [a.hidden] }] } } });
+	await a.config({ listen, peers: { beta: { expose: { [a.id]: "*" } } } });
+	await b.config({ peers: { alpha: { connect: listen, expose: { [stopped.agent_id]: "*", [b.id]: [a.hidden] } } } });
 	await start();
 	const send = { machine: "beta", text: "store", to: stopped.agent_id };
 	assert.equal((await a.call("team_send_message", { ...send, to: b.id }, true)).error, "recipient_unavailable");
@@ -180,19 +181,13 @@ test("ACL checks sender, current grants, and local outbound policy; stopped reci
 	assert.equal(inactive.status, "inactive"); assert.equal(inactive.live, false);
 	assert.equal((await a.call("team_send_message", send)).wake_status, "agent_offline");
 	assert.equal((await b.store.readInbox(stopped.agent_id)).length, 1);
-	a.stop(); b.stop();
-	await a.config({ listen, peers: { beta: { allow: [a.id], send: [] } } });
-	await start();
-	assert.deepEqual((await a.call("team_list_agents", { machine: "beta" })).agents, []);
-	assert.equal((await a.call("team_send_message", send, true)).error, "outbound_denied");
 });
 
-test("expose connects every listed agent with every listed agent, and nobody else", async t => {
+test("every exposed agent talks with every exposed agent, both ways, and nobody else does", async t => {
 	const { a, b, pair, start, listen } = await fixture(t);
 	await pair();
 	const second = await a.register("Second");
-	await a.config({ listen, peers: { beta: { expose: [a.id, second.agent_id] } } });
-	await b.config({ peers: { alpha: { connect: listen, expose: [b.id] } } });
+	await a.config({ listen, peers: { beta: { expose: { [a.id]: "*", [second.agent_id]: "*" } } } });
 	await start();
 	const sent = await a.call("team_send_message", { machine: "beta", to: b.id, text: "hello" });
 	assert.equal(sent.persisted, true);
@@ -203,20 +198,22 @@ test("expose connects every listed agent with every listed agent, and nobody els
 	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.hidden, text: "no" }, true)).error, "recipient_unavailable");
 	assert.equal((await b.call("team_send_message", { machine: "alpha", to: a.hidden, text: "no" }, true)).error, "recipient_unavailable");
 	assert.deepEqual(await b.store.readInbox(b.hidden), []);
-	b.stop(); a.stop();
-	await b.config({ peers: { alpha: { connect: listen, expose: [b.hidden] } } });
-	await start();
-	assert.deepEqual((await b.call("team_list_agents", { machine: "alpha" })).agents, [], "the delisted caller sees nobody");
-	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.id, text: "gone" }, true)).error, "recipient_unavailable");
-	assert.equal((await b.call("team_send_message", { machine: "alpha", to: a.id, text: "gone" }, true)).error, "outbound_denied");
 	a.stop(); b.stop();
-	await a.config({ listen, peers: { beta: { expose: [] } } });
-	await start();
-	assert.deepEqual((await a.call("team_list_agents", { machine: "beta" })).agents, []);
-	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.hidden, text: "no" }, true)).error, "outbound_denied");
-	for (const bad of [{ expose: [a.id], allow: [] }, { expose: [a.id], send: [] }, { expose: ["Ops"] }, { expose: a.id }]) {
-		await a.config({ listen, peers: { beta: bad } });
-		assert.throws(() => load(a.root), /expose/);
+	for (const none of [{}, { expose: {} }]) {
+		await a.config({ listen, peers: { beta: none } });
+		await start();
+		assert.deepEqual((await a.call("team_list_agents", { machine: "beta" })).agents, []);
+		assert.equal((await a.call("team_send_message", { machine: "beta", to: b.id, text: "no" }, true)).error, "outbound_denied");
+		assert.equal((await b.call("team_send_message", { machine: "alpha", to: a.id, text: "no" }, true)).error, "recipient_unavailable");
+		a.stop(); b.stop();
+	}
+	for (const bad of [[a.id], { Ops: "*" }, { [a.id]: "all" }, { [a.id]: true }, { [a.id]: [] }, { [a.id]: ["*"] }, { [a.id]: b.id }]) {
+		await a.config({ listen, peers: { beta: { expose: bad } } });
+		assert.throws(() => load(a.root), /expose maps/);
+	}
+	for (const old of [{ allow: [a.id] }, { send: [] }]) {
+		await a.config({ listen, peers: { beta: old } });
+		assert.throws(() => load(a.root), /replaced by expose/);
 	}
 });
 
@@ -241,7 +238,9 @@ test("uncertain acknowledgement returns a usable ID, concurrent retries do not r
 
 test("status is sender-only, replies recheck grants, corrupt receipts are unknown, and no relay is possible", async t => {
 	const { a, b, pair, start, listen } = await fixture(t);
-	await pair(); await start();
+	await pair();
+	await a.config({ listen, peers: { beta: { expose: { [a.id]: "*", [a.hidden]: "*" } } } });
+	await start();
 	const send = { machine: "beta", to: b.id, text: "ask" };
 	await assert.rejects(a.call("team_send_message", { ...send, machine: "*" }), /Unknown machine/);
 	await assert.rejects(a.call("team_send_message", { ...send, machine: "third" }), /Unknown machine/);
@@ -254,18 +253,23 @@ test("status is sender-only, replies recheck grants, corrupt receipts are unknow
 	const stale = federation(a.root, () => ({ from: a.id, instance: randomUUID() }));
 	assert.equal((await stale.send(send)).error, "registration_unavailable");
 	a.stop(); b.stop();
-	await a.config({ listen, peers: { beta: { allow: [] } } });
+	await a.config({ listen, peers: { beta: {} } });
 	await start();
 	const denied = await b.call("team_reply", { reply_to: id, text: "reply" }, true);
 	assert.equal(denied.error, "recipient_unavailable");
 	assert.deepEqual(await a.store.readInbox(a.id), []);
+	// Delisting an agent also ends its status queries.
+	assert.equal((await a.call("team_message_status", { machine: "beta", message_id: id }, true)).error, "outbound_denied");
+	a.stop(); b.stop();
+	await a.config({ listen, peers: { beta: { expose: { [a.id]: "*" } } } });
+	await start();
 	const [message] = await b.store.readInbox(b.id);
 	await writeFile(message!.path + ".read.json", "{}");
 	const status = await a.call("team_message_status", { machine: "beta", message_id: id }, true);
 	assert.equal(status.read, null);
 	assert.equal(status.error, "receipt_unavailable");
 	a.stop(); b.stop();
-	await b.config({ peers: { alpha: { connect: listen, allow: [] } } });
+	await b.config({ peers: { alpha: { connect: listen } } });
 	await start();
 	const revoked = await a.call("team_message_status", { machine: "beta", message_id: id }, true);
 	assert.equal(revoked.error, "recipient_unavailable"); assert.equal(revoked.read, null);
@@ -299,7 +303,7 @@ test("local UUIDs cannot be remote senders even if inactive, damaged or archived
 });
 
 test("distinguish unreserved IDs, definite refusals, and unknown delivery without forwarding peer diagnostics", async t => {
-	const { a, b, pair, start } = await fixture(t);
+	const { a, b, pair, start, listen } = await fixture(t);
 	await pair();
 	const send = { machine: "beta", to: b.id, text: "test" };
 	const down = await a.call("team_send_message", send, true);
@@ -307,8 +311,9 @@ test("distinguish unreserved IDs, definite refusals, and unknown delivery withou
 	assert.ok(!("message_id" in down));
 	const id = randomUUID();
 	assert.equal((await a.call("team_message_status", { machine: "beta", message_id: id }, true)).error, "gateway_unavailable");
-	await start();
 	const unsafe = await a.register("Ops\u202eExample");
+	await a.config({ listen, peers: { beta: { expose: { [a.id]: "*", [unsafe.agent_id]: "*" } } } });
+	await start();
 	const client = federation(a.root, () => ({ from: unsafe.agent_id, instance: unsafe.instance_id }));
 	assert.equal((await client.send(send)).error, "invalid_sender_name");
 	const unknown = await a.call("team_send_message", { ...send, retry_of: id }, true);
@@ -419,6 +424,4 @@ test("a different certificate with the same name is not the paired machine", asy
 	const config = JSON.parse(await readFile(join(a.dir, "config.json"), "utf8"));
 	await a.config({ ...config, listen: "0.0.0.0:9999" });
 	assert.throws(() => load(a.root), /127.0.0.1/);
-	await a.config({ listen, peers: { beta: { allow: [{ to: a.id, from: [] }] } } });
-	assert.throws(() => load(a.root), /UUID/);
 });
