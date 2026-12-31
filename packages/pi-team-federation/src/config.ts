@@ -53,10 +53,19 @@ function certificate(dir: string, file: string, machine: string) {
 }
 
 type Rule = { from: string[]; to: string };
+/** An outbound rule without `to` lets its senders try any remote recipient; the peer still decides. */
+type SendRule = { from: string[]; to?: string };
 export type Peer = {
 	name: string; id: string; cert: string; expires: number; connect: number | undefined;
-	allow: Rule[]; send: Rule[] | undefined;
+	allow: Rule[]; send: SendRule[] | undefined;
 };
+
+/** Shorthand for both directions: these local agents, with whatever the peer exposes back. */
+function exposure(input: unknown): { allow: Rule[]; send: SendRule[] } {
+	check(Array.isArray(input) && input.length <= 512 && input.every(uuid), "expose: use a list of local agent UUIDs");
+	// An empty from means any sender, so no exposed agents must mean no send rule at all.
+	return { allow: input.map(to => ({ to, from: [] })), send: input.length ? [{ from: input }] : [] };
+}
 
 /** Rules always name one destination UUID. An omitted from means any registered sender. */
 function rules(input: unknown): Rule[] {
@@ -69,8 +78,8 @@ function rules(input: unknown): Rule[] {
 	});
 }
 
-export function allowed(rules: Rule[] | undefined, from: string, to: string) {
-	return rules === undefined || rules.some(rule => rule.to === to && (!rule.from.length || rule.from.includes(from)));
+export function allowed(rules: SendRule[] | undefined, from: string, to?: string) {
+	return rules === undefined || rules.some(rule => (rule.to === undefined || rule.to === to) && (!rule.from.length || rule.from.includes(from)));
 }
 
 export function load(root: string, mode: "validate" | "serve" = "validate") {
@@ -90,12 +99,14 @@ export function load(root: string, mode: "validate" | "serve" = "validate") {
 	const ids = new Set([identity.fingerprint256]);
 	for (const [machine, entry] of Object.entries(raw.peers)) {
 		check(label(machine) && machine !== name && peers.size + disabled.size < 64 && record(entry) &&
-			Object.keys(entry).every(k => ["connect", "allow", "send"].includes(k)));
+			Object.keys(entry).every(k => ["connect", "allow", "send", "expose"].includes(k)));
 		const connect = entry.connect === undefined ? undefined : port(entry.connect);
 		check(connect !== undefined || listen !== undefined, "Each peer must connect or have a listener");
 		check(connect === undefined || connect !== listen, `${machine}: connect points to this gateway's own listener`);
-		const allow = rules(entry.allow ?? []);
-		const send = entry.send === undefined ? undefined : rules(entry.send);
+		check(entry.expose === undefined || (entry.allow === undefined && entry.send === undefined),
+			`${machine}: use either expose or allow/send, not both`);
+		const { allow, send } = entry.expose !== undefined ? exposure(entry.expose)
+			: { allow: rules(entry.allow ?? []), send: entry.send === undefined ? undefined : rules(entry.send) };
 		let cert: X509Certificate;
 		try { cert = certificate(dir, `peers/${machine}.crt`, machine); }
 		catch (error) {

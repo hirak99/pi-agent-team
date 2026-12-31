@@ -187,6 +187,39 @@ test("ACL checks sender, current grants, and local outbound policy; stopped reci
 	assert.equal((await a.call("team_send_message", send, true)).error, "outbound_denied");
 });
 
+test("expose connects every listed agent with every listed agent, and nobody else", async t => {
+	const { a, b, pair, start, listen } = await fixture(t);
+	await pair();
+	const second = await a.register("Second");
+	await a.config({ listen, peers: { beta: { expose: [a.id, second.agent_id] } } });
+	await b.config({ peers: { alpha: { connect: listen, expose: [b.id] } } });
+	await start();
+	const sent = await a.call("team_send_message", { machine: "beta", to: b.id, text: "hello" });
+	assert.equal(sent.persisted, true);
+	assert.equal((await b.call("team_reply", { reply_to: sent.message_id, text: "back" })).persisted, true);
+	for (const to of [a.id, second.agent_id]) assert.equal((await b.call("team_send_message", { machine: "alpha", to, text: "hi" })).persisted, true);
+	assert.deepEqual((await b.call("team_list_agents", { machine: "alpha" })).agents.map((x: any) => x.agent_id).sort(), [a.id, second.agent_id].sort());
+	// Unlisted agents are neither reachable nor able to send.
+	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.hidden, text: "no" }, true)).error, "recipient_unavailable");
+	assert.equal((await b.call("team_send_message", { machine: "alpha", to: a.hidden, text: "no" }, true)).error, "recipient_unavailable");
+	assert.deepEqual(await b.store.readInbox(b.hidden), []);
+	b.stop(); a.stop();
+	await b.config({ peers: { alpha: { connect: listen, expose: [b.hidden] } } });
+	await start();
+	assert.deepEqual((await b.call("team_list_agents", { machine: "alpha" })).agents, [], "the delisted caller sees nobody");
+	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.id, text: "gone" }, true)).error, "recipient_unavailable");
+	assert.equal((await b.call("team_send_message", { machine: "alpha", to: a.id, text: "gone" }, true)).error, "outbound_denied");
+	a.stop(); b.stop();
+	await a.config({ listen, peers: { beta: { expose: [] } } });
+	await start();
+	assert.deepEqual((await a.call("team_list_agents", { machine: "beta" })).agents, []);
+	assert.equal((await a.call("team_send_message", { machine: "beta", to: b.hidden, text: "no" }, true)).error, "outbound_denied");
+	for (const bad of [{ expose: [a.id], allow: [] }, { expose: [a.id], send: [] }, { expose: ["Ops"] }, { expose: a.id }]) {
+		await a.config({ listen, peers: { beta: bad } });
+		assert.throws(() => load(a.root), /expose/);
+	}
+});
+
 test("uncertain acknowledgement returns a usable ID, concurrent retries do not redeliver", async t => {
 	const { a, b, pair, start } = await fixture(t);
 	await pair(); await start();

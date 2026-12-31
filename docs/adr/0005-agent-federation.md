@@ -103,6 +103,14 @@ can contact Atlas's Research Agent, and Atlas agents can contact Hermes's Dev
 Agent. An owner can narrow a grant to particular sending agents and restrict
 outgoing contacts. No grant means no access. A connection alone grants nothing.
 
+`expose` is the usual form: each owner lists their own agents for a peer, and
+every listed agent can talk with every agent the other side lists. It replaces
+`allow` and `send` for that peer, which remain for choosing individual pairs.
+
+```json
+{ "peers": { "atlas": { "expose": ["11111111-1111-4111-8111-111111111111"] } } }
+```
+
 Apply the same rules to discovery and delivery. Show only agents the caller
 may contact. Check again at send time, including replies. A reply is not a way
 around a missing or revoked grant. **Grants change on gateway restart**, not

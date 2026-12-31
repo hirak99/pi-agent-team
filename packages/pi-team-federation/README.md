@@ -156,7 +156,25 @@ exit 1
 ## Give agents access
 
 Use `team_get_self_uuid` or the local `team_search_agents` to find the actual
-UUIDs on each side. Each peer entry has two independent rules:
+UUIDs on each side. In each peer entry, list the **local** agents you want to
+expose to that machine:
+
+```json
+{ "expose": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"] }
+```
+
+Every agent listed on one side can message every agent listed on the other,
+including replies. Agents you don't list can't send or receive across. Missing
+or empty means nobody. To add an agent, add its ID on its own machine and
+restart that gateway.
+
+Both machines must use `expose` for unlisted agents to be kept from sending,
+because each gateway controls its own agents' outgoing messages.
+
+### Choosing pairs instead
+
+To allow only some pairs, replace `expose` with these two rules. A peer entry
+can't mix the two forms.
 
 - `allow`: **local recipients** this peer's agents can discover and contact.
   Missing or empty means nobody. A UUID grants access to that recipient from
@@ -168,8 +186,8 @@ UUIDs on each side. Each peer entry has two independent rules:
 Example `monitor` entry in `primary`'s `peers`. Only the named monitor UUID
 can contact the named primary UUID. For two-way messaging, configure the
 reverse grant on `monitor`. Replies are checked too. `outbound_denied` means
-this machine's `send` rule forbids contact. `recipient_unavailable` deliberately
-does not distinguish a remote refusal from a missing recipient.
+this machine's rules forbid contact. `recipient_unavailable` deliberately does
+not distinguish a remote refusal from a missing recipient.
 
 ```json
 {
