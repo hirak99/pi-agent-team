@@ -17,22 +17,24 @@ the machines and agents that should be able to communicate.
 
 ## Connect a monitor
 
-Suppose `monitor` can SSH into `primary`. Both machines run the same checkout
-of this repository with dependencies installed (`npm ci` at the root), Node
-22.19 or later, and OpenSSL. Use the matching Agentic Team and durable inbox
-from that checkout, not an older published version. Reload existing Pi sessions
-when idle before enabling remote traffic. The gateway is a separate program,
-not a Pi extension.
-
-Run these commands as the account running the agents, from the repository root.
-If you use `PI_TEAM_DIR`, give the gateway and Pi the same value. On **each** side:
+Suppose `monitor` can SSH into `primary`. Both need Node 22.19 or later,
+OpenSSL, and [Pi Agent Team](../../README.md#get-started) 0.4.0 or Agentic Team
+0.3.0 or later. Reload existing Pi sessions when idle after updating. Install the
+gateway on **each** machine:
 
 ```sh
-fed="$PWD/packages/pi-team-federation/bin/pi-team-federation.mjs"
+npm install -g pi-team-federation
+```
+
+It's a separate program, not a Pi extension, so `pi install` isn't needed. Run
+it as the account running the agents. If you use `PI_TEAM_DIR`, give the gateway
+and Pi the same value. On **each** side:
+
+```sh
 dir="${PI_TEAM_DIR:-$HOME/.pi/agentic-team}/federation"
 ```
 
-1. On `primary` run `"$fed" init primary`. On `monitor` run `"$fed" init monitor`.
+1. On `primary` run `pi-team-federation init primary`. On `monitor` run `pi-team-federation init monitor`.
    This creates a private directory, a starter `config.json`, and a two-year
    machine identity. Use the same name for a machine on every peer: it must
    match its certificate. `init` refuses to overwrite an existing directory.
@@ -69,7 +71,7 @@ On `monitor`:
 }
 ```
 
-On each machine run `"$fed" validate`, then `"$fed" serve` in the foreground.
+On each machine run `pi-team-federation validate`, then `pi-team-federation serve` in the foreground.
 In another terminal on `monitor`:
 
 ```sh
@@ -77,7 +79,7 @@ ssh -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCoun
   -L 127.0.0.1:9876:127.0.0.1:9876 primary
 ```
 
-Run `"$fed" status` on either side. Each should see the other as `online`.
+Run `pi-team-federation status` on either side. Each should see the other as `online`.
 If that local port is busy, change the **first** port in the SSH command and
 `connect` on the monitor. All endpoints must be IPv4 loopback. Each pair needs
 one dialer and one listener. A listener can serve several direct peers.
@@ -117,7 +119,7 @@ operations continue without it.
 
 ## Detect an outage
 
-Run `"$fed" check primary` on `monitor`. Exit codes:
+Run `pi-team-federation check primary` on `monitor`. Exit codes:
 
 | Exit | Meaning |
 | --- | --- |
@@ -132,14 +134,12 @@ proof that the host lost power.** A connected gateway is not proof that Pi,
 Team Console or any workload is healthy.
 
 For an agent on `monitor`, use [Watch](../pi-watch/README.md) with a poll
-such as the following, every 30 seconds. Substitute the absolute path to the
-CLI. It reports the first failure and subsequent changes, not every poll.
+such as the following, every 30 seconds. It reports the first failure and subsequent changes, not every poll.
 Arrange a human notification route on the monitor that does not depend on
 `primary`. This poll observes current state and can miss brief outages.
 
 ```sh
-fed=/absolute/path/to/packages/pi-team-federation/bin/pi-team-federation.mjs
-if "$fed" check primary >/dev/null; then state=online
+if pi-team-federation check primary >/dev/null; then state=online
 else
   case $? in
     1) state=disconnected ;;

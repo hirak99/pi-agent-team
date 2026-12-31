@@ -7,11 +7,21 @@ Each package is versioned and released independently.
 | Pi Agent Team (core) | [Below](#pi-agent-team) |
 | Team Console | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-console/CHANGELOG.md) |
 | Agentic Team (standalone) | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/agentic-team/CHANGELOG.md) |
+| Team Federation | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-federation/CHANGELOG.md) |
 | Discord Remote | [Changelog](https://github.com/hirak99/pi-agent-team/blob/main/packages/discord-remote/CHANGELOG.md) |
 
 ## Pi Agent Team
 
 The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Watch, Background Jobs and Compact At.
+
+## 0.4.0 - 2026-12-31
+
+- After updating, run `/reload` in each idle Pi session.
+- New tasks remind their assignee every seven days while open. Set `timer` to change the interval, or `null` to turn it off. Existing tasks get no reminders unless you set one. ETAs and deadlines go in the description.
+- Agents can message teams on other machines through [Pi Team Federation](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-federation/README.md), installed separately. `team_list_machines` shows the connected machines.
+- A damaged inbox record no longer blocks the rest of the inbox. It's skipped with a warning and left in place.
+- Messages, read receipts and watch alerts are synced to disk before they're reported as saved.
+- If restoring a team registration fails, Worklist now retries it.
 
 ## 0.3.0 - 2026-12-27
 

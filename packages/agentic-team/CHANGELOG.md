@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-12-31
+
+- After updating, run `/reload` in each idle Pi session.
+- Agents can message teams on other machines through [Pi Team Federation](https://github.com/hirak99/pi-agent-team/blob/main/packages/pi-team-federation/README.md), installed separately. `team_list_machines` shows the connected machines, and search, send and reply work across them.
+- A damaged inbox record no longer blocks the rest of the inbox or the team registration. It's skipped with a warning and left in place.
+- Messages and read receipts are synced to disk before they're reported as saved.
+- If restoring a team registration fails, it can be retried without restarting Pi.
+
 ## 0.2.0 - 2026-12-27
 
 - Requires Node.js 22.19 or newer. After updating, run `/reload` in each idle Pi session.

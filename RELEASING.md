@@ -16,11 +16,6 @@ Each package has its own version; release only what changed. In publish order:
 
 The core (`.`) ships the source of `agentic-team`, `pi-background-jobs`, `pi-compact-at`, `pi-watch` and `pi-worklist`, so changes there release the core. Agentic Team changes release `pi-agentic-team` as well.
 
-For the first federation release, publish `pi-durable-inbox` 0.3.0 first.
-The published 0.2.0 lacks `receiveDirect`. Raise the `^0.2.0` ranges in
-federation, Agentic Team and the core to `^0.3.0` together. The federation
-changelog is undated until the release is approved.
-
 ## Steps
 
 1. From a clean, up-to-date `main`: `npm install && npm run build && npm run check`.

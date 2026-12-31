@@ -1,6 +1,6 @@
 {
   "name": "@hirak99/pi-agent-team",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
@@ -54,7 +54,7 @@
     "packages/pi-worklist/LICENSE"
   ],
   "dependencies": {
-    "pi-durable-inbox": "^0.2.0",
+    "pi-durable-inbox": "^0.3.0",
     "pi-output-store": "^0.1.0"
   },
   "peerDependencies": {

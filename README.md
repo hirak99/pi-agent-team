@@ -77,6 +77,7 @@ The pieces are meant to be simple, flexible and easy to build on. A watch, for e
 | [Watch](packages/pi-watch/README.md) | Notify an agent when an external condition changes. | Core |
 | [Compact At](packages/pi-compact-at/README.md) | Set a context compaction target; does nothing until you set a limit. | Core |
 | [Team Console](packages/pi-team-console/README.md) | Chat, inspect tools, review requests, and see jobs, watches, and usage in a self-hosted web UI. | **Recommended:** `pi install npm:pi-team-console` |
+| [Team Federation](packages/pi-team-federation/README.md) | Let agents on different machines message each other over SSH. | Optional: `npm install -g pi-team-federation` |
 | [Discord Remote](packages/discord-remote/README.md) | Chat with and steer agents from Discord. | Optional: `pi install npm:@hirak99/pi-discord-remote` |
 
 ### Works well with

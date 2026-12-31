@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+
+- After updating, restart the hub, refresh your browser and `/reload` your Pi sessions.
+- Attach, paste or drop images into a message.
+- Search a chat from its header.
+- Flags and highlights waiting for you show in the chat header.
+- Open a tool chip to see its result, edit diff or written content. This is off by default: [set `toolOutputs`](docs/configuration.md#tool-outputs-off-by-default) after checking who has chat access.
+- Task chips show the change, and the task's description when recorded. This needs Pi Agent Team 0.4.0.
+- Messages to and from another machine show its name.
+- Sessions started from the Console get a 120×40 terminal.
+- Reloading a session from the Console no longer leaves it offline, and overlapping reloads run once.
+
 ## 0.3.1 - 2026-12-27
 
 - After updating, restart the hub and refresh your browser.

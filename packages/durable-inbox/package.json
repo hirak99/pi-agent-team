@@ -1,6 +1,6 @@
 {
   "name": "pi-durable-inbox",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Filesystem-backed durable message store and draft-safe Pi delivery watcher. Library-only: not a Pi extension; consumed by Pi extension packages.",
   "license": "Apache-2.0",
   "type": "module",
