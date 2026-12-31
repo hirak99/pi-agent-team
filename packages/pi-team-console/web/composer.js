@@ -276,6 +276,20 @@ export function initComposer() {
 			submit();
 		}
 	});
+	// Typing with no field active goes to the message box. Focusing during keydown lets
+	// the browser deliver the key itself, so nothing is inserted by hand.
+	document.addEventListener("keydown", (e) => {
+		if (e.defaultPrevented || touchKeyboard() || !input.offsetParent || input.disabled || input.readOnly) return;
+		const altGraph = e.getModifierState("AltGraph");
+		const command = (e.ctrlKey || e.metaKey || e.altKey) && !altGraph;
+		const paste = command && !e.altKey && e.key.toLowerCase() === "v";
+		// "Dead" and "Process" start an accented letter or an input method.
+		const typing = !command && e.key !== " " && (e.key.length === 1 || e.key === "Dead" || e.key === "Process");
+		if (!paste && !typing) return;
+		if (e.target.closest?.('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')) return;
+		if (document.querySelector("dialog[open], .lightbox")) return;
+		input.focus({ preventScroll: true });
+	});
 	$("cmdmenu").addEventListener("mousedown", (e) => {
 		const item = e.target.closest(".cmd");
 		if (item) {

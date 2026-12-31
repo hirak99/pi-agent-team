@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On desktop, start typing or paste anywhere and it goes to the message box.
+
 ## 0.4.0 - 2026-12-31
 
 - After updating, restart the hub, refresh your browser and `/reload` your Pi sessions.
