@@ -69,6 +69,9 @@ export interface TaskChip {
 	id?: number;
 	subject?: string;
 	status?: string;
+	/** The reminder interval this call set; `previousTimer` is what it replaced. */
+	timer?: string | null;
+	previousTimer?: string | null;
 	count?: number;
 }
 
@@ -228,6 +231,8 @@ export interface TaskItem {
 	id: string;
 	subject: string;
 	state: TaskState;
+	/** How often the assignee is reminded, such as `2h`. */
+	timer?: string;
 	/** Open tasks this one waits for. */
 	blockedBy?: string[];
 	owner?: string;
@@ -240,6 +245,9 @@ export type TaskBlockerState = "pending" | "in_progress" | "blocked" | "cancelle
 /** Bridge-only information. Never put these routing identifiers on TaskItem. */
 export interface WorklistTaskDetail {
 	id: string;
+	/** `null`: no reminder. Absent: the session does not report it. */
+	timer?: string | null;
+	nextReminderAt?: string;
 	description?: string;
 	createdAt: string;
 	updatedAt?: string;
@@ -251,6 +259,9 @@ export interface WorklistTaskDetail {
 
 /** The authenticated, viewer-specific response for a single expanded task. */
 export interface TaskDetailsView {
+	/** `null`: no reminder. Absent: the session does not report it. */
+	timer?: string | null;
+	nextReminderAt?: string;
 	description?: string;
 	createdAt: string;
 	updatedAt?: string;
@@ -262,6 +273,8 @@ export interface TaskDetailsView {
 
 /** At most this many tasks are kept per agent: open ones first, then the most recent completed. */
 export const TASK_ITEMS_MAX = 20;
+
+export const isTaskTimer = (value: unknown): value is string => typeof value === "string" && /^[1-9]\d{0,8}[mhdw]$/.test(value);
 
 // ─── Server stats ────────────────────────────────────────────────────────────
 

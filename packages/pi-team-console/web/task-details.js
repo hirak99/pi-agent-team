@@ -1,3 +1,4 @@
+import { reminderLong, reminderShort } from "./reminder.js";
 import { esc } from "./render.js";
 
 const labels = { pending: "Pending", in_progress: "In progress", blocked: "Blocked", completed: "Completed", cancelled: "Cancelled" };
@@ -11,9 +12,10 @@ function formatTime(value) {
 
 function detailsHtml(item, expanded, prefix) {
 	const data = expanded.details;
+	const reminder = reminderLong(data?.timer, data?.nextReminderAt, Boolean(item.blockedBy?.length));
 	const description = data?.description ? `<p class="task-description">${esc(data.description)}</p>` : "";
 	const created = formatTime(data?.createdAt), updated = formatTime(data?.updatedAt);
-	const times = `${data?.createdBy ? `<dt>Created by</dt><dd>${esc(data.createdBy)}${data.creatorInferred ? ' <span class="rmeta">(inferred)</span>' : ""}</dd>` : ""}${created ? `<dt>Created</dt><dd>${created}</dd>` : ""}${updated ? `<dt>Updated</dt><dd>${updated}</dd>` : ""}`;
+	const times = `${reminder ? `<dt>Reminder</dt><dd>${esc(reminder)}</dd>` : ""}${data?.createdBy ? `<dt>Created by</dt><dd>${esc(data.createdBy)}${data.creatorInferred ? ' <span class="rmeta">(inferred)</span>' : ""}</dd>` : ""}${created ? `<dt>Created</dt><dd>${created}</dd>` : ""}${updated ? `<dt>Updated</dt><dd>${updated}</dd>` : ""}`;
 	const waiting = data?.waiting ?? (item.blockedBy ?? []).map((id) => ({ id }));
 	const links = waiting.length ? `<p class="task-wait-label">Waiting on</p><ul class="task-wait">${waiting.map((row) => {
 		const meta = [labels[row.state], row.assignee].filter(Boolean).join(" · ");
@@ -28,8 +30,9 @@ export function taskRowHtml(item, index, worklist, expanded) {
 	const prefix = worklist || item.detailsAvailable ? "T#" : "#";
 	const open = expanded?.id === item.id;
 	const panelId = `task-expanded-${index}`;
+	const meta = [labels[state], item.owner, reminderShort(item.timer, state === "blocked")].filter(Boolean).join(" · ");
 	return `<li class="task ${esc(state)}"><button type="button" class="task-row" data-task="${esc(item.id)}" aria-expanded="${open}" aria-controls="${panelId}">` +
 		`<span class="task-disclosure" aria-hidden="true">${open ? "▾" : "▸"}</span><span class="tglyph" aria-hidden="true">${glyphs[state] ?? "◻"}</span>` +
-		`<span class="rname">${prefix}${esc(item.id)} ${esc(item.subject)}</span><span class="rmeta">${esc(labels[state] ?? "")}${item.owner ? ` · ${esc(item.owner)}` : ""}</span></button>` +
+		`<span class="rname">${prefix}${esc(item.id)} ${esc(item.subject)}</span><span class="rmeta">${esc(meta)}</span></button>` +
 		`<div class="task-expanded" id="${panelId}"${open ? "" : " hidden"}>${open ? detailsHtml(item, expanded, prefix) : ""}</div></li>`;
 }

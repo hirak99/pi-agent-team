@@ -26,6 +26,18 @@ test("only small, relevant fields go into task labels", () => {
 	assert.equal(taskLabel("TaskUpdate", { id: -1 }), undefined);
 });
 
+test("a chip shows only the reminder its call set", () => {
+	const label = (name: string, snapshot: Record<string, unknown>) =>
+		taskLabel(name, taskChip(name, { id: 3, taskSnapshot: { subject: "Check", status: "pending", ...snapshot } })!);
+	assert.equal(label("TaskCreate", { timer: "2h" }), "📋 Created #3 · ⏰ 2h · Check");
+	assert.equal(label("TaskCreate", { timer: null }), "📋 Created #3 · Check");
+	assert.equal(label("TaskUpdate", {}), "📋 Updated #3 · Check");
+	assert.equal(label("TaskUpdate", { timer: "1d", previousTimer: "2h" }), "📋 Updated #3 · ⏰ 2h → 1d · Check");
+	assert.equal(label("TaskUpdate", { timer: null, previousTimer: "2h" }), "📋 Updated #3 · ⏰ 2h → off · Check");
+	assert.equal(label("TaskUpdate", { timer: "2h" }), "📋 Updated #3 · ⏰ 2h · Check");
+	assert.equal(label("TaskUpdate", { timer: "<b>" }), "📋 Updated #3 · Check");
+});
+
 test("old calls show only original inputs, not invented statuses; long descriptions and results are bounded and scrubbed", () => {
 	const name = "TaskCreate";
 	const args = { subject: "Ship tests", description: "line one\nAPI_KEY=maskme\n" + "x".repeat(60000), blockedBy: [2, "T#3"] };

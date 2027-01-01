@@ -16,6 +16,7 @@ The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Wat
 
 ## Unreleased
 
+- Team Console can show each task's reminder.
 - You can set the default task reminder for your machine with `defaultTimer` in `~/.pi/agent/pi-worklist/config.json`.
 - Blocked tasks no longer send reminders. The countdown restarts when they unblock.
 - Reminders now suggest a longer timer for tasks that are waiting on something.

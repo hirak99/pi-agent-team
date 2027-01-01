@@ -107,6 +107,23 @@ test("offline intervals coalesce by assignee; in-progress work repeats, blocked 
 	assert.match((await notices(resumed))[0]!, /Waiting/);
 });
 
+test("the saved snapshot records only the reminder that call set", async t => {
+	const { session } = fixture(t);
+	const a = session("solo");
+	const timers = async (change: Promise<{ taskSnapshot?: { timer?: string | null; previousTimer?: string | null } }>) => {
+		const { timer, previousTimer } = (await change).taskSnapshot!;
+		return [timer, previousTimer];
+	};
+	assert.deepEqual(await timers(a.create({ subject: "One", timer: "2h" })), ["2h", undefined]);
+	assert.deepEqual(await timers(a.update({ taskId: 1, subject: "Renamed" })), [undefined, undefined]);
+	assert.deepEqual(await timers(a.update({ taskId: 1, timer: "1d" })), ["1d", "2h"]);
+	assert.deepEqual(await timers(a.update({ taskId: 1, timer: "1d" })), ["1d", undefined]);
+	assert.deepEqual(await timers(a.update({ taskId: 1, timer: null })), [null, "1d"]);
+	assert.deepEqual(await timers(a.create({ subject: "Two", timer: null })), [null, undefined]);
+	assert.equal(a.summary().items.find(item => item.id === "2")?.timer, undefined);
+	assert.equal(a.summary().details?.find(detail => detail.id === "2")?.timer, null);
+});
+
 test("unblocking restarts the countdown", async t => {
 	t.mock.timers.enable({ apis: ["Date"], now: clock });
 	const { session } = fixture(t);
@@ -275,6 +292,7 @@ test("Console details show current open prerequisites and bound private metadata
 	const detail = viewed.summary().details?.[0];
 	assert.deepEqual(detail, {
 		id: String(task.id), createdAt: (await viewed.get(task.id)).createdAt, description: "First line\nSecond line", creator: b.agentId,
+		timer: "7d", nextReminderAt: (await viewed.get(task.id)).nextReminderAt,
 		waiting: [{ id: String(other.id), subject: "Review deployment", state: "pending", assignee: b.agentId },
 			{ id: String(mine.id), subject: "Automation test", state: "cancelled", assignee: "self" }],
 	});
@@ -293,7 +311,8 @@ test("Console uses the recorded legacy update, not the migration time", async (t
 		db.prepare("UPDATE events SET kind = 'imported', at = ?, data = ? WHERE task = ?")
 			.run("2026-01-03T10:00:00.000Z", JSON.stringify({ legacyUpdatedAt: updatedAt }), id);
 	} finally { db.close(); }
-	assert.deepEqual(owner.summary().details, [{ id: String(id), createdAt, updatedAt, creator, creatorInferred: true }]);
+	const { nextReminderAt } = await owner.get(id);
+	assert.deepEqual(owner.summary().details, [{ id: String(id), createdAt, updatedAt, creator, creatorInferred: true, timer: "7d", nextReminderAt }]);
 });
 
 test("anyone may change prerequisites of open work; the waiting and blocking assignees hear once and the actor never does", async (t) => {
@@ -398,13 +417,13 @@ test("change receipts preserve the owner's brief and transition, not a later edi
 test("standalone default lists and Console snapshots are personal/open; closed history survives reopen and resume", async (t) => {
 	const { session } = fixture(t);
 	const alice = session("private-a"), bob = session("private-b");
-	assert.deepEqual(await alice.create({ subject: "First" }), { id: 1, taskSnapshot: { subject: "First", status: "pending", assignee: "self" } });
+	assert.deepEqual(await alice.create({ subject: "First" }), { id: 1, taskSnapshot: { subject: "First", status: "pending", assignee: "self", timer: "7d" } });
 	await bob.create({ subject: "Second" });
 	await alice.create({ subject: "Third" });
 	await alice.update({ taskId: 1, status: "in_progress" });
 	await alice.update({ taskId: 1, status: "completed", result: "Done" });
 	assert.deepEqual(await alice.list(), { tasks: [{ id: 3, subject: "Third", status: "pending" }] });
-	assert.deepEqual(alice.summary(), { open: 1, breakdown: { inProgress: 0, pending: 1, blocked: 0 }, items: [{ id: "3", subject: "Third", state: "pending" }], details: [{ id: "3", createdAt: (await alice.get(3)).createdAt }] });
+	assert.deepEqual(alice.summary(), { open: 1, breakdown: { inProgress: 0, pending: 1, blocked: 0 }, items: [{ id: "3", subject: "Third", state: "pending", timer: "7d" }], details: [{ id: "3", createdAt: (await alice.get(3)).createdAt, timer: "7d", nextReminderAt: (await alice.get(3)).nextReminderAt }] });
 	assert.equal((await bob.get(1)).result, "Done");
 	assert.equal((await alice.list({ status: "completed" })).tasks.length, 1);
 	assert.equal((await bob.list({ assignee: "all", status: "all" })).tasks.length, 3);

@@ -35,6 +35,14 @@ test("unusable records are skipped and an unusable file gives no summary", () =>
 	assert.deepEqual(s, { open: 1, done: 0, items: [{ id: "b", subject: "(untitled task)", state: "pending" }] });
 });
 
+test("a worklist summary passes on valid reminders and drops anything else", () => {
+	const row = (id: string, timer: unknown) => ({ id, subject: "task", state: "pending", timer });
+	const detail = (id: string, timer: unknown) => ({ id, createdAt: "2027-01-01T00:00:00.000Z", timer, nextReminderAt: "2027-01-01T02:00:00.000Z" });
+	const summary = summariseWorklist({ open: 3, items: [row("1", "2h"), row("2", "soon"), row("3", null)], details: [detail("1", "2h"), detail("2", "soon"), detail("3", null)] })!;
+	assert.deepEqual(summary.items.map((item) => item.timer), ["2h", undefined, undefined]);
+	assert.deepEqual(summary.details!.map((entry) => [entry.timer, entry.nextReminderAt]), [["2h", "2027-01-01T02:00:00.000Z"], [undefined, undefined], [null, undefined]]);
+});
+
 test("a worklist summary keeps the open total and blockers outside its capped rows, but never shows closed tasks", () => {
 	const summary = summariseWorklist({ open: 30, items: [
 		{ id: "343", subject: "already finished", state: "completed" },

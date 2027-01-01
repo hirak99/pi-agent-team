@@ -110,6 +110,28 @@ test("the list shows every status newest first, with counts, a cursor, and filte
 	}
 });
 
+test("open tasks report their reminder; closed ones and older databases do not", async () => {
+	const { fx, worklistPath, arnab } = await setup();
+	try {
+		const db = openDatabase(worklistPath);
+		const add = db.prepare("INSERT INTO task_timers(task, period, interval_ms, due) VALUES (?, '2h', 7200000, ?)");
+		add.run(3, Date.parse("2027-01-01T12:00:00.000Z"));
+		add.run(1, Date.parse("2027-01-01T12:00:00.000Z"));
+		db.close();
+		const list = await (await get(fx, arnab, "")).json();
+		assert.deepEqual(list.tasks.filter((task: { timer?: string }) => task.timer).map((task: { id: number }) => task.id), [3]);
+		const open = await (await get(fx, arnab, "/3")).json();
+		assert.deepEqual([open.timer, open.nextReminderAt], ["2h", "2027-01-01T12:00:00.000Z"]);
+		assert.equal((await (await get(fx, arnab, "/2")).json()).timer, null);
+		assert.equal("timer" in (await (await get(fx, arnab, "/1")).json()), false);
+		const old = openDatabase(worklistPath);
+		old.exec("DROP TRIGGER timer_transition; DROP TRIGGER timer_unblocked; DROP TABLE task_timers");
+		old.close();
+		assert.equal("timer" in (await (await get(fx, arnab, "/3")).json()), false);
+		assert.equal((await get(fx, arnab, "")).status, 200);
+	} finally { await fx.cleanup(); }
+});
+
 test("search finds a task by number in any form, and by text without wildcards or case", async () => {
 	const { fx, arnab } = await setup();
 	try {

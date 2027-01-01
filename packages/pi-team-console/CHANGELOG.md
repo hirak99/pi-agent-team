@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- See task reminders: on the Tasks page, in an agent's task list and on task chips. The last two need the matching Pi Agent Team and a `/reload`.
 - On desktop, start typing or paste anywhere and it goes to the message box.
 - Agents can withdraw their own reviews and highlights with `web_withdraw`. The tool's chip links to the card it closed. A new card can no longer reuse the title of one that is still open. Restart the hub and `/reload` your Pi sessions.
 

@@ -21,7 +21,7 @@ import { isThinkingLevel, MAX_MODEL_FAVORITES, MAX_MODEL_OPTIONS, parseModelPres
 import { allowsModelSwitch, webModelArgs } from "../model-switch.ts";
 import { isLayoutAgentId, LayoutDraftError, layoutReportsTo, loadTeamLayout, openTeamLayoutDraft, parseTeamLayout, projectTeamLayout, saveTeamLayoutDraft, type TeamLayout } from "../team-layout.ts";
 import { isSubagentTool, MAX_SUBAGENT_MODELS, reportedModelRef, subagentModelText } from "../subagent-model.ts";
-import { MARK_DETAILS_MAX, MARK_TITLE_MAX, WITHDRAW_REASON_MAX, PROTOCOL_VERSION, STATUS_ITEMS_MAX, TASK_ITEMS_MAX, taskBreakdownFor, NOTE_BODY_MAX, TOOL_DETAIL_MAX, excerpt, isReloadBlocker } from "../protocol.ts";
+import { MARK_DETAILS_MAX, MARK_TITLE_MAX, WITHDRAW_REASON_MAX, PROTOCOL_VERSION, STATUS_ITEMS_MAX, TASK_ITEMS_MAX, taskBreakdownFor, NOTE_BODY_MAX, TOOL_DETAIL_MAX, excerpt, isReloadBlocker, isTaskTimer } from "../protocol.ts";
 import type {
 	Mark,
 	AgentState,
@@ -279,6 +279,7 @@ function cleanStatus(status: AgentStatus): AgentStatus {
 				id: entry.id.slice(0, 20),
 				subject: entry.subject.slice(0, 120),
 				state: entry.state,
+				...(isTaskTimer(entry.timer) ? { timer: entry.timer } : {}),
 				...(blockedBy.length ? { blockedBy } : {}),
 				...(typeof entry.owner === "string" && entry.owner ? { owner: entry.owner.slice(0, 60) } : {}),
 			});
@@ -1375,6 +1376,8 @@ export class Hub {
 		});
 		return {
 			createdAt: detail.createdAt,
+			...(detail.timer !== undefined ? { timer: detail.timer } : {}),
+			...(detail.nextReminderAt ? { nextReminderAt: detail.nextReminderAt } : {}),
 			...(detail.updatedAt ? { updatedAt: detail.updatedAt } : {}),
 			...(detail.description ? { description: scrubSecrets(detail.description) } : {}),
 			...(createdBy ? { createdBy, ...(detail.creatorInferred ? { creatorInferred: true as const } : {}) } : {}),

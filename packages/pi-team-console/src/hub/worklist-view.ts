@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { isTaskTimer } from "../protocol.ts";
 import { scrubSecrets } from "./scrub.ts";
 import { buildSeries, dayOf, lastDays } from "./worklist-stats.ts";
 import type { SeriesResult, StatsEvent, StatsTask } from "./worklist-stats.ts";
@@ -54,6 +55,8 @@ export interface TaskListQuery {
 }
 
 export interface TaskRow {
+	/** Open tasks with a reminder only. */
+	timer?: string;
 	id: number;
 	subject: string;
 	status: TaskStatus;
@@ -82,6 +85,9 @@ export interface TaskLink {
 	holdsBack?: boolean;
 }
 export interface TaskDetailResult {
+	/** Open tasks only; `null` means no reminder. */
+	timer?: string | null;
+	nextReminderAt?: string;
 	id: number;
 	subject: string;
 	status: TaskStatus;
@@ -221,9 +227,12 @@ export class WorklistView {
 			const rows = db.prepare(`SELECT t.id, t.subject, t.status, t.assignee, ${blockedSql("t")} AS blocked
 				FROM tasks t WHERE ${filtered.join(" AND ")} ORDER BY t.id DESC LIMIT ?`).all(...params, limit + 1) as Raw[];
 			const page = rows.slice(0, limit);
+			const reminder = reminders(db);
 			const tasks: TaskRow[] = page.map((row) => {
 				const assignee = this.label(String(row.assignee), visible, names);
+				const timer = (row.status === "pending" || row.status === "in_progress") ? reminder?.(Number(row.id)).timer : undefined;
 				return { id: Number(row.id), subject: clip(row.subject, SUBJECT_MAX) || "(untitled task)", status: row.status as TaskStatus, blocked: Number(row.blocked) === 1,
+					...(timer ? { timer } : {}),
 					...(assignee ? { assignee } : {}), ...(assignee && viewer.retired(String(row.assignee)) ? { assigneeRetired: true as const } : {}) };
 			});
 			const counts = zero();
@@ -329,11 +338,13 @@ export class WorklistView {
 			const description = long(row.description), result = long(row.result);
 			const assignee = person(row.assignee), createdBy = person(row.creator), closedBy = person(row.closed_by);
 			const assigneeMark = mark(row.assignee, assignee), createdMark = mark(row.creator, createdBy), closedMark = mark(row.closed_by, closedBy);
+			const reminder = row.status === "pending" || row.status === "in_progress" ? reminders(db)?.(id) : undefined;
 			return {
 				id,
 				subject: clip(row.subject, SUBJECT_MAX) || "(untitled task)",
 				status: row.status as TaskStatus,
 				blocked: Number(row.blocked) === 1,
+				...(reminder ?? {}),
 				...(assignee ? { assignee } : {}),
 				...(assigneeMark.key ? { assigneeKey: assigneeMark.key } : {}),
 				...(assigneeMark.retired ? { assigneeRetired: true as const } : {}),
@@ -356,6 +367,17 @@ export class WorklistView {
 			};
 		});
 	}
+}
+
+/** Undefined for a database from a Worklist without reminders. */
+function reminders(db: DatabaseSync) {
+	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'task_timers'").get()) return undefined;
+	const query = db.prepare("SELECT period, due FROM task_timers WHERE task = ?");
+	return (id: number): { timer: string | null; nextReminderAt?: string } => {
+		const row = query.get(id) as Raw | undefined;
+		const timer = isTaskTimer(row?.period) ? row.period : null;
+		return { timer, ...(timer && row?.due != null ? { nextReminderAt: new Date(Number(row.due)).toISOString() } : {}) };
+	};
 }
 
 function zero(): TaskCounts {

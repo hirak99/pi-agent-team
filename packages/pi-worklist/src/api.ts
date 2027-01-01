@@ -65,6 +65,9 @@ export interface Change {
 		subject: string;
 		status: Status;
 		previousStatus?: Status;
+		/** The reminder this call set, if any. */
+		timer?: string | null;
+		previousTimer?: string | null;
 		assignee: string;
 		description?: string;
 		blockedBy?: number[];

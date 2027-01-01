@@ -1,4 +1,4 @@
-import type { TaskChip } from "./protocol.ts";
+import { isTaskTimer, type TaskChip } from "./protocol.ts";
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const statuses = new Map([["pending", "Pending"], ["in_progress", "In progress"], ["completed", "Completed"], ["cancelled", "Cancelled"]]);
@@ -19,6 +19,14 @@ const person = (value: unknown) => {
 	return value === "self" ? "Self" : text(value);
 };
 
+const timerValue = (value: unknown): value is string | null => value === null || isTaskTimer(value);
+/** What a call set: "2h", "2h → 1d", "2h → off"; nothing for a task created without a reminder. */
+function timerChange(timer: unknown, previous: unknown): string {
+	if (!timerValue(timer)) return "";
+	if (isTaskTimer(previous)) return `${previous} → ${timer ?? "off"}`;
+	return timer ?? "";
+}
+
 export const taskMutation = (name: string) => name === "TaskCreate" || name === "TaskUpdate";
 export const taskTool = (name: string) => taskMutation(name) || name === "TaskGet" || name === "TaskList";
 
@@ -32,7 +40,9 @@ export function taskChip(name: string, details: unknown): TaskChip | undefined {
 	if (!id) return;
 	const snapshot = details.taskSnapshot;
 	if (!taskMutation(name) || !record(snapshot)) return { id };
-	return { id, subject: text(snapshot.subject).slice(0, 200), status: text(snapshot.status).slice(0, 16) };
+	const { timer, previousTimer } = snapshot;
+	return { id, subject: text(snapshot.subject).slice(0, 200), status: text(snapshot.status).slice(0, 16),
+		...(timerValue(timer) ? { timer } : {}), ...(timerValue(previousTimer) ? { previousTimer } : {}) };
 }
 
 export function taskLabel(name: string, chip: TaskChip): string | undefined {
@@ -49,7 +59,8 @@ export function taskLabel(name: string, chip: TaskChip): string | undefined {
 	const verb = name === "TaskCreate" ? "Created" : state === "Completed" || state === "Cancelled" ? state : "Updated";
 	const subject = text(chip.subject).slice(0, 200).replace(/\s+/g, " ").trim();
 	const suffix = verb === "Updated" && state === "In progress" ? state : subject || state;
-	return `📋 ${verb} #${id}${suffix ? ` · ${suffix}` : ""}`;
+	const every = timerChange(chip.timer, chip.previousTimer);
+	return `📋 ${verb} #${id}${every ? ` · ⏰ ${every}` : ""}${suffix ? ` · ${suffix}` : ""}`;
 }
 
 /** Format the saved call, never the current task. Unrecognized providers keep their normal output. */
@@ -79,6 +90,7 @@ export function taskPanel(name: string, args: Record<string, unknown> | undefine
 	const before = status(task.previousStatus), after = status(task.status ?? args?.status);
 	line("Status", before && after && before !== after ? `${before} → ${after}` : after);
 	line("Assignee", person(task.assignee ?? args?.assignee));
+	line("Reminder", timerChange(task.timer ?? args?.timer, task.previousTimer));
 	line("Blocked by", ids(task.blockedBy ?? args?.blockedBy));
 	line("Added prerequisites", ids(args?.addBlockedBy));
 	line("Removed prerequisites", ids(args?.removeBlockedBy));

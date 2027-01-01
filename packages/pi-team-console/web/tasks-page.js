@@ -2,6 +2,7 @@
 // view of the selected agent. While it shows, the sidebar holds the Tasks navigation instead of the agent list.
 // It has two views: the list (#/tasks, #/tasks/ID) and a chart of open tasks by status (#/tasks/chart).
 // Elements are built with textContent, so nothing a task says can inject markup.
+import { reminderLong, reminderShort } from "./reminder.js";
 import { appUrl } from "./paths.js";
 import { LAYERS, dataTable, drawChart, totalOf } from "./tasks-chart.js";
 import { DEFAULT_RANGE, MEMORY_KEY, RANGES, STATUS_GLYPHS, STATUS_LABELS, STATUSES, chartHash, chipCount, chipLabel, emptyFilters, idText, listParams, memoryHash, parseRoute, readMemory, routeHash, statsParams, stateOf, summaryText } from "./tasks-route.js";
@@ -117,7 +118,7 @@ export function createTasksPage({ onShow = () => {}, onHide = () => {}, onAgent 
 
 	function rowFor(task) {
 		const state = stateOf(task);
-		const meta = [STATUS_LABELS[state], ownerText(task)].filter(Boolean).join(" · ");
+		const meta = [STATUS_LABELS[state], ownerText(task), reminderShort(task.timer, state === "blocked")].filter(Boolean).join(" · ");
 		return h("li", {}, h("a", { class: `tp-row st-${state}`, href: hashFor(task.id), "data-task": task.id, "aria-current": task.id === selected ? "page" : false },
 			h("span", { class: "tp-glyph", "aria-hidden": "true", text: STATUS_GLYPHS[state] }),
 			h("span", { class: "tp-line" }, h("span", { class: "tp-id", text: idText(task.id) }), " ", h("span", { class: "tp-subject", text: task.subject })),
@@ -220,6 +221,7 @@ export function createTasksPage({ onShow = () => {}, onHide = () => {}, onAgent 
 		fact("Created by", personNode(task.createdBy, task.createdByKey, task.createdByRetired));
 		fact("Created", when(task.createdAt));
 		fact("Started", when(task.startedAt));
+		fact("Reminder", reminderLong(task.timer, task.nextReminderAt, task.blocked));
 		fact(task.status === "cancelled" ? "Cancelled" : "Closed", when(task.closedAt));
 		fact(task.status === "cancelled" ? "Cancelled by" : "Closed by", personNode(task.closedBy, task.closedByKey, task.closedByRetired));
 		const parts = [

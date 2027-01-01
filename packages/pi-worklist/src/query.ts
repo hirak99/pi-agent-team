@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import type { AgentFilter, ListOptions, Status, TaskSummary } from "./api.ts";
 import { person, type Owner } from "./identity.ts";
+import { timerDetail } from "./timers.ts";
 
 interface Item {
 	id: number;
@@ -114,8 +115,9 @@ export function consoleSummary(db: DatabaseSync, self: Owner) {
 			id: String(id), subject, state, ...(assignee === self.key ? { assignee: "self" } : !assignee.startsWith("@") ? { assignee } : {}),
 		}));
 		const id = String(row.id);
-		items.push({ id, subject: row.subject, state: row.status, ...(waiting.length ? { blockedBy: waiting.map((item) => item.id) } : {}) });
-		details.push({ id, createdAt: row.created_at,
+		const { timer, nextReminderAt } = timerDetail(db, row.id);
+		items.push({ id, subject: row.subject, state: row.status, ...(timer ? { timer } : {}), ...(waiting.length ? { blockedBy: waiting.map((item) => item.id) } : {}) });
+		details.push({ id, createdAt: row.created_at, timer, ...(nextReminderAt ? { nextReminderAt } : {}),
 			...(row.description ? { description: row.description } : {}),
 			...(row.updated_at && Date.parse(row.updated_at) > Date.parse(row.created_at) ? { updatedAt: row.updated_at } : {}),
 			...(row.creator !== self.key && !row.creator.startsWith("@") ? { creator: row.creator, ...(row.origin === "imported" ? { creatorInferred: true as const } : {}) } : {}),

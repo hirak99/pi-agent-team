@@ -136,7 +136,8 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   model, the status bar shows `…` after the models it knows. Inline labels stay
   in chat history after the subagent finishes.
 - **Tasks**: a 📋 pill ("N open tasks") and a sidebar chip count the agent's
-  open tasks (pending or in progress). Tap the pill for up to 20 tasks, with work
+  open tasks (pending or in progress). Rows show each task's reminder, and chips
+  show the reminder a call set. Tap the pill for up to 20 tasks, with work
   in progress first. Select a row for read-only details: the description,
   creator (if different from the selected agent), creation and update times,
   and unfinished prerequisites. A prerequisite shows its assignee only when
@@ -263,7 +264,7 @@ On a phone the same navigation is the drawer behind the ☰ button. Choosing a v
 
 ### List
 
-- Newest first, 50 at a time (**Load more** for older tasks). Each row has its state, number, subject and assignee. Cancelled tasks are struck through, and an open task waiting on another one reads as **Blocked**.
+- Newest first, 50 at a time (**Load more** for older tasks). Each row has its state, number, subject and assignee, and `⏰ 2h` for a task with a reminder (`⏰ paused` while blocked). Its details say when the next one is. Cancelled tasks are struck through, and an open task waiting on another one reads as **Blocked**.
 - **Find a task**: type a number (`1092`, `#1092` or `T#1092`) to see just that task, whatever else is filtered. Press Enter to open it. Anything else searches subjects and descriptions, ignoring case. Counts follow your search and agent choice.
 - **Read a task**: selecting a row shows its description, result, times, assignee and creator beside the list. On a phone the task replaces the list, with **← Tasks** to return. **Blocked by** and **Blocks** list the prerequisites and the tasks that wait on this one. Each is a link, so you can follow a chain of dependencies. A prerequisite that is still open is marked blocked or pending; a completed one shows ✔. An agent named on a task (**Assigned to**, **Created by**, **Closed by**) is a link: it closes the Tasks page and selects that agent in the sidebar. An agent the team registry no longer lists is shown with a muted **(retired)** and no link, since the sidebar has no entry for it; the same marker follows its name in the list and under linked tasks. You get a link only for agents you may see.
 

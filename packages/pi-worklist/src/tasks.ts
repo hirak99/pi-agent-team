@@ -60,6 +60,8 @@ function changeLinks(db: DatabaseSync, id: number, add: number[] = [], remove: n
 	return { added, removed };
 }
 
+type Timers = { timer?: string | null; previousTimer?: string | null };
+
 /** All operations on one ChangeSet run in a single BEGIN IMMEDIATE transaction. */
 export class ChangeSet {
 	private readonly db: DatabaseSync;
@@ -80,7 +82,7 @@ export class ChangeSet {
 		this.db.prepare("INSERT INTO events(task,at,actor,actor_session,actor_name,kind,data) VALUES(?,?,?,?,?,?,?)")
 			.run(id, this.now, this.actor.key, this.actor.session, this.actor.name, kind, JSON.stringify(data));
 	}
-	private finish(current: Row, owner: Owner, previous?: Row, suppliedDescription?: string): Change {
+	private finish(current: Row, owner: Owner, previous?: Row, suppliedDescription?: string, timers: Timers = {}): Change {
 		const { id, status, subject, description } = current;
 		const count = this.notices.queue(this.db, this.now);
 		const change: Change = count ? { id, notificationsQueued: count } : { id };
@@ -95,6 +97,7 @@ export class ChangeSet {
 			...(previous && status !== previous.status ? { previousStatus: previous.status } : {}),
 			...(previous && description && suppliedDescription === undefined ? { description: bound(description) } : {}),
 			...(blockedBy.length ? { blockedBy } : {}),
+			...timers,
 		};
 		return change;
 	}
@@ -114,7 +117,7 @@ export class ChangeSet {
 		if (added.length) this.notices.dependencies(current, added.map((other) => task(this.db, other)), [], blockers, false);
 		if (blockers.length) this.record(id, "blocked", { unresolvedBlockers: blockers });
 		else if (added.length && current.assignee !== this.actor.key) this.notices.ready(current);
-		return this.finish(current, assignee);
+		return this.finish(current, assignee, undefined, undefined, { timer });
 	}
 	update(options: UpdateOptions): Change {
 		const id = options.taskId;
@@ -168,6 +171,7 @@ export class ChangeSet {
 			this.record(id, reopening ? "reopened" : nextStatus, { from: previous.status, status: nextStatus, ...(result ? { result } : {}) });
 		}
 		const current = task(this.db, id);
+		const previousTimer = options.timer === undefined ? undefined : timerDetail(this.db, id).timer;
 		if (options.timer !== undefined) {
 			setTimer(this.db, id, options.timer, open(nextStatus) ? this.now : null);
 			this.record(id, "timer", { timer: options.timer });
@@ -185,7 +189,12 @@ export class ChangeSet {
 			}
 		}
 		if (changing && (closing || reopening)) this.propagate(current, previous.status);
-		return this.finish(current, owner, previous, options.description);
+		const timers: Timers = {};
+		if (options.timer !== undefined) {
+			timers.timer = options.timer;
+			if (previousTimer !== options.timer) timers.previousTimer = previousTimer ?? null;
+		}
+		return this.finish(current, owner, previous, options.description, timers);
 	}
 	private propagate(prerequisite: Row, previous: Status): void {
 		for (const id of dependents(this.db, prerequisite.id)) {

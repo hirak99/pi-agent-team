@@ -1,4 +1,4 @@
-import { TASK_ITEMS_MAX } from "./protocol.ts";
+import { isTaskTimer, TASK_ITEMS_MAX } from "./protocol.ts";
 import type { TaskBlockerState, TaskItem, WorklistTaskDetail } from "./protocol.ts";
 
 const BLOCKER_MAX = 10;
@@ -21,7 +21,7 @@ export function cleanWorklistTaskDetails(raw: unknown, items: readonly TaskItem[
 	const byId = new Map(items.filter(({ state }) => state !== "completed").map((item) => [item.id, item]));
 	const result: WorklistTaskDetail[] = [];
 	for (const entry of raw.slice(0, TASK_ITEMS_MAX)) {
-		const { id, createdAt: rawCreated, updatedAt: rawUpdated, description, creator: rawCreator, creatorInferred, waiting, moreBlockers } = body(entry);
+		const { id, createdAt: rawCreated, updatedAt: rawUpdated, description, creator: rawCreator, creatorInferred, waiting, moreBlockers, timer, nextReminderAt } = body(entry);
 		const row = idOf(id) ? byId.get(id) : undefined;
 		const createdAt = timestamp(rawCreated);
 		if (!row || !createdAt) continue;
@@ -38,7 +38,9 @@ export function cleanWorklistTaskDetails(raw: unknown, items: readonly TaskItem[
 			const assignee = rawAssignee === "self" ? rawAssignee : teamId(rawAssignee);
 			links.push({ id: linkId, subject: subject.slice(0, 120), state: state as TaskBlockerState, ...(assignee ? { assignee } : {}) });
 		}
+		const next = timestamp(nextReminderAt);
 		result.push({ id: row.id, createdAt,
+			...(isTaskTimer(timer) ? { timer, ...(next ? { nextReminderAt: next } : {}) } : timer === null ? { timer } : {}),
 			...(updatedAt && updatedAt > createdAt ? { updatedAt } : {}),
 			...(text ? { description: text.length > DESCRIPTION_MAX ? `${text.slice(0, DESCRIPTION_MAX - 1)}…` : text } : {}),
 			...(creator ? { creator, ...(creatorInferred === true ? { creatorInferred: true as const } : {}) } : {}),
