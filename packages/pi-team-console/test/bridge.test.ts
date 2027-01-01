@@ -944,6 +944,13 @@ test("an agent withdraws its own open cards by title, and open titles stay uniqu
 		assert.equal(wrong.content[0].text, 'No open card has that title. Your open cards: "Ship it?" (review), "Best run" (highlight).');
 		assert.match((await run("web_withdraw", { title: "Ship it?", reason: " " })).content[0].text, /^reason must be/);
 
+		// The chip of the call learns which card it closed.
+		await fake.fire("tool_execution_start", { toolCallId: "gone", toolName: "web_withdraw", args: { title: "Best run", reason: "Old" } }, ctx);
+		const highlighted = fx.hub.store.marksFor(KEY, "arnab").find((mark) => mark.title === "Best run")!;
+		await fake.tools.get("web_withdraw").execute("gone", { title: "Best run", reason: "Old" }, undefined, undefined, ctx);
+		const linked = await browser.waitFor((m): m is Extract<HubToBrowser, { type: "toolUpdate" }> => m.type === "toolUpdate" && Boolean(m.tool.cards));
+		assert.deepEqual(linked.tool.cards, [highlighted.messageId]);
+
 		// Still open while anyone it was for has not cleared it.
 		const review = fx.hub.store.marksFor(KEY, "arnab").find((mark) => mark.title === "Ship it?")!;
 		fx.hub.store.clearMark(review.id, "arnab");

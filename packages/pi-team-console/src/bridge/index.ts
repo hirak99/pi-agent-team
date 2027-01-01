@@ -1192,11 +1192,11 @@ export default function piTeamConsole(pi: ExtensionAPI): void {
 				title: Type.String({ description: "The card's title" }),
 				reason: Type.String({ description: "Short reason, shown to the people it was for" }),
 			}),
-			async execute(_toolCallId, params): Promise<{ content: Array<{ type: "text"; text: string }>; details: { ok: boolean; error?: string; closed?: number } }> {
+			async execute(toolCallId, params): Promise<{ content: Array<{ type: "text"; text: string }>; details: { ok: boolean; error?: string; closed?: number } }> {
 				const fail = (text: string) => ({ content: [{ type: "text" as const, text }], details: { ok: false, error: text } });
 				if (!client?.connected) return fail("The web UI is not connected.");
 				try {
-					const reply = await client.request({ type: "withdraw", requestId: nextRequestId(), title: params.title, reason: params.reason });
+					const reply = await client.request({ type: "withdraw", requestId: nextRequestId(), title: params.title, reason: params.reason, toolCallId });
 					if (reply.type !== "flagResult") return fail("Unexpected answer from the web UI hub.");
 					if (!reply.ok) return fail(reply.error ?? "The web UI rejected the request.");
 					const closed = reply.closed ?? 1;

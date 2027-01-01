@@ -480,6 +480,7 @@ body:has(.mermaid-dialog[open]) .feed { overflow:hidden; }
 .tdetail-models { margin-bottom:4px; overflow-wrap:anywhere; }
 .tdetail pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:12px ui-monospace,monospace; user-select:text; }
 .tdetail .tnone { color:var(--muted); font-style:italic; }
+.tdetail .tcard { display:inline-block; margin:6px 14px 0 0; padding:0; border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; }
 .tdetail .output-label { color:var(--muted); margin:7px 0 4px; border-top:1px solid #374052; padding-top:5px; }
 .tdetail .output-note { color:var(--muted); margin-top:3px; }
 .tdetail pre.tool-output { background:var(--code); border-radius:5px; padding:6px; line-height:1.55; max-height:min(42dvh,480px); }

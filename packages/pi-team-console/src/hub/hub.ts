@@ -1902,8 +1902,10 @@ export class Hub {
 			}
 			case "withdraw": {
 				if (typeof message.requestId !== "string") return undefined;
-				const result = await this.withdrawCard(key, message);
+				const { cards, ...result } = await this.withdrawCard(key, message);
 				this.send(ws, { type: "flagResult", requestId: message.requestId, ...result });
+				// So that the tool chip can link to what was withdrawn.
+				if (cards && typeof message.toolCallId === "string") await this.updateTool(key, message.toolCallId, { cards }, (tool) => tool.name === "web_withdraw");
 				return undefined;
 			}
 			case "image": {
@@ -1984,7 +1986,7 @@ export class Hub {
 	private async withdrawCard(
 		key: string,
 		request: Extract<BridgeToHub, { type: "withdraw" }>,
-	): Promise<{ ok: true; closed: number } | { ok: false; error: string }> {
+	): Promise<{ ok: true; closed: number; cards: string[] } | { ok: false; error: string; cards?: undefined }> {
 		const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 		if (!(await this.recordable(key))) return fail("This session is not in the team registry, so it has no cards in the web UI.");
 		const clean = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
@@ -1999,7 +2001,7 @@ export class Hub {
 		}
 		this.store.withdraw(matches, reason);
 		this.broadcastMarks(key);
-		return { ok: true, closed: matches.length };
+		return { ok: true, closed: matches.length, cards: matches.slice(-10).map((mark) => mark.messageId) };
 	}
 
 	/**

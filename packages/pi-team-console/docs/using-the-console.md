@@ -235,7 +235,8 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
   - **Highlight**: the agent calls `web_highlight`, shown as `★ N`.
   - The agent can take either back with `web_withdraw`. It closes for everyone
     and shows as withdrawn, with a reason, for as long as cleared items are kept.
-    One agent cannot have two open cards with the same title.
+    One agent cannot have two open cards with the same title. Open the tool's
+    chip to view the card it withdrew.
   - **Unread** per user; **Bookmark** 🔖 is private to you. An agent you have
     bookmarked shows a `🔖 N` chip in the sidebar (your own open bookmarks only,
     never anyone else's); the bookmarks themselves are on that agent's board, Mine tab.

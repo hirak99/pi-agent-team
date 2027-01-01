@@ -94,6 +94,8 @@ export interface ToolInfo {
 	scoped?: true;
 	/** Confirmed model references (or the Agent tool's resolved display name). */
 	subagentModels?: string[];
+	/** web_withdraw: the messages of the cards it closed. */
+	cards?: string[];
 	/** `ended`: the agent stopped (or disconnected) before reporting how the call finished. */
 	state: ToolState;
 	durationMs?: number;
@@ -487,7 +489,7 @@ export type BridgeToHub =
 	/** web_request_review / web_highlight: post a card and mark it. Answered by `flagResult`. */
 	| { type: "flag"; requestId: string; kind: "flag" | "highlight"; title: string; details?: string; to?: string[] }
 	/** web_withdraw: close this agent's open cards with this title. Answered by `flagResult`. */
-	| { type: "withdraw"; requestId: string; title: string; reason: string }
+	| { type: "withdraw"; requestId: string; title: string; reason: string; toolCallId?: string }
 	/** Every open question, whenever one opens or closes and on each connection. */
 	| { type: "asks"; asks: AskView[] }
 	/** web_list_users. Answered by `usersResult`. */

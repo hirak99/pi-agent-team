@@ -222,6 +222,7 @@ function toolDetailHtml(m) {
 		(models.length ? `<div class="tdetail-models">${models.length === 1 ? "Model" : "Models"}: ${esc(models.join(", "))}</div>` : "") +
 		(!showArgs ? "" : t.detail ? `<pre data-detail="${esc(m.id)}">${esc(t.detail)}</pre>` : `<div class="tnone">No arguments were recorded for this call.</div>`) +
 		toolOutput.html(m, esc) +
+		(t.cards ?? []).map((id, i, all) => `<button type="button" class="tcard" data-jump="${esc(id)}">View withdrawn card${all.length > 1 ? ` ${i + 1}` : ""}</button>`).join("") +
 		"</div>"
 	);
 }
