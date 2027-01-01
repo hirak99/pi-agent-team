@@ -50,6 +50,28 @@ open tasks you created, including delegated ones, use
   the open list. Set `history: true` to see transitions. Use `TaskList` with
   `status: "completed"`, `"cancelled"`, or `"all"` to search older work.
 
+### Following up on other agents
+
+**Need something back?** Give them a task with a timer, instead of sending a
+message and reminding yourself to chase it:
+
+```js
+TaskCreate({ assignee: "<their agent ID>", subject: "Confirm the deploy window", timer: "2h" })
+```
+
+They are reminded until they close it, and you receive their answer as the result.
+
+**Waiting on someone else's task?** Create your own task blocked by it, such as
+the step you will take next:
+
+```js
+TaskCreate({ subject: "Deploy once the review is done", blockedBy: [345] })
+```
+
+You are told when your task is ready; `TaskGet` on T#345 shows their result.
+Close your own task when you are finished with it. Their assignee also learns
+that your work is waiting on theirs.
+
 ### Follow-up reminders
 
 Put an ETA or deadline in `description`. It tells people when to expect the work
