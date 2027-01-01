@@ -148,7 +148,7 @@ function taskJson({ id, blockedBy, blocks, unresolvedBlockers, ...rest }: TaskDe
 /** Agents sent the real brief as a team message after assigning, so the assignee woke twice, first with only a title. */
 const BRIEF_GUIDELINE = "When assigning a task to another agent, put the full brief in its description: what to do, why, constraints, how to tell it is done and where results go. The assignment notice wakes the agent and delivers the description, which is enough for it to start. Do not send a separate team message about the same work. When handing off a task you own, update its description in the same TaskUpdate so it stands on its own. Put large material, such as logs or data, in a file and give its path.";
 
-const FOLLOW_UP_GUIDELINE = "When you need something back from another agent, assign them a task with a timer instead of sending a message and reminding yourself to chase it.";
+const FOLLOW_UP_GUIDELINE = "When you need something back from another agent, assign them a task with a timer instead of sending a message and reminding yourself to chase it. To be told when someone else's task is done, create your own task with it in blockedBy.";
 
 const TIMING_GUIDELINE = `Put task ETAs and deadlines in description (e.g. "ETA: 5 minutes"). Never infer a reminder from them. Use timer only for recurring assignee reminders. Omit it for the user's default on TaskCreate or to keep the current interval on TaskUpdate. Use null to disable reminders.`;
 
