@@ -1,5 +1,5 @@
 // Composer: textarea, send/stop, quote-reply chip, slash-command menu.
-import { store, send, on, selectedAgent, toast } from "./store.js";
+import { agentLabel, store, send, on, selectedAgent, toast } from "./store.js";
 import { esc } from "./render.js";
 import { openAsks } from "./asks.js";
 import { goLatest, setStick } from "./feed.js";
@@ -199,7 +199,9 @@ export function renderComposer() {
 	$("stop").dataset.busy = String(busy);
 	$("stop").setAttribute("aria-disabled", String(!busy));
 	$("stop").title = off ? "Agent is offline" : busy ? "Interrupt the agent (or type /stop)" : agent?.state === "waiting" ? "Nothing to stop: only subagents are running (or type /stop)" : "Nothing to stop (or type /stop)";
-	input.placeholder = readOnly ? "Read-only: you can view this agent but not message it." : !agent ? "Select an agent to start chatting…" : !clock ? "Not connected — you can still write a draft." : off ? "Agent is offline — you can still write a draft." : asking ? "Message (delivered after you answer above)" : "Message the agent…";
+	// Naming the recipient here guards against sending to the wrong agent.
+	const name = agentLabel(agent);
+	input.placeholder = readOnly ? "Read-only: you can view this agent but not message it." : !agent ? "Select an agent to start chatting…" : !clock ? `Not connected — you can still write a draft to ${name}.` : off ? `${name} is offline — you can still write a draft.` : asking ? `Message ${name} (delivered after you answer above)` : `Message ${name}…`;
 	renderQuote();
 }
 
