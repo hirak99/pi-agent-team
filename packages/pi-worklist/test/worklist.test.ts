@@ -107,6 +107,33 @@ test("offline intervals coalesce by assignee; in-progress work repeats, blocked 
 	assert.match((await notices(resumed))[0]!, /Waiting/);
 });
 
+test("a cancelled prerequisite resumes reminders, a full interval later, and is named", async t => {
+	const { session, path } = fixture(t);
+	const a = session("solo");
+	const first = await a.create({ subject: "First", timer: null });
+	const second = await a.create({ subject: "Second", timer: null });
+	const task = await a.create({ subject: "Publish", timer: "2h", blockedBy: [first.id, second.id] });
+	const due = () => {
+		const db = new DatabaseSync(path);
+		try { db.prepare("UPDATE task_timers SET due = 0 WHERE task = ?").run(task.id); } finally { db.close(); }
+	};
+	const reminders = async () => (await notices(a)).filter(body => body.startsWith("⏰"));
+	due();
+	assert.deepEqual(await reminders(), []);
+	const before = Date.now();
+	await a.update({ taskId: first.id, status: "cancelled" });
+	assert.deepEqual(await reminders(), []);
+	assert.ok(Date.parse((await a.get(task.id)).nextReminderAt!) >= before + 7_200_000);
+	assert.equal(a.summary().items.find(item => item.id === String(task.id))?.blockerCancelled, true);
+	due();
+	const [body] = await reminders();
+	assert.match(body!, new RegExp(`T#${task.id} — Publish \\(next in 2h; blocker T#${first.id} was cancelled: remove it or drop this task\\)`));
+	await a.update({ taskId: task.id, removeBlockedBy: [first.id] });
+	due();
+	assert.deepEqual(await reminders(), []);
+	assert.equal(a.summary().items.find(item => item.id === String(task.id))?.blockerCancelled, undefined);
+});
+
 test("the saved snapshot records only the reminder that call set", async t => {
 	const { session } = fixture(t);
 	const a = session("solo");

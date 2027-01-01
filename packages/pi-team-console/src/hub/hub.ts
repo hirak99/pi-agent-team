@@ -280,6 +280,7 @@ function cleanStatus(status: AgentStatus): AgentStatus {
 				subject: entry.subject.slice(0, 120),
 				state: entry.state,
 				...(isTaskTimer(entry.timer) ? { timer: entry.timer } : {}),
+				...(entry.blockerCancelled === true ? { blockerCancelled: true as const } : {}),
 				...(blockedBy.length ? { blockedBy } : {}),
 				...(typeof entry.owner === "string" && entry.owner ? { owner: entry.owner.slice(0, 60) } : {}),
 			});

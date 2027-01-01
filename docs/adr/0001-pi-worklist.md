@@ -137,7 +137,7 @@ Resolving a dependency does not start work automatically.
 | Event | Who should hear about it? |
 | --- | --- |
 | Personal creation or ordinary edits | Nobody. |
-| Follow-up timer due | Current assignee, including for personal work but not blocked work. Batch simultaneous reminders. |
+| Follow-up timer due | Current assignee, including for personal work but not blocked work (unless a prerequisite was cancelled). Batch simultaneous reminders. |
 | Create for another agent | New assignee. Include outstanding blockers, if any. |
 | Reassign open work | New and previous assignees, excluding the actor. |
 | Complete or cancel delegated work | Creator, with the result. |
@@ -155,7 +155,8 @@ recipient where sensible.
 
 New tasks default to `timer: "7d"`, or `defaultTimer` from `config.json` beside
 the database; `null` disables it. Blocked tasks are not reminded, and unblocking
-restarts the interval. Do not backfill older
+restarts the interval. A task with a cancelled prerequisite is reminded, naming
+it, since only the assignee can move it on; cancellation restarts the interval. Do not backfill older
 work. Persist the next reminder time, not a queue of missed intervals. Task
 ETAs and deadlines belong in `description` and do not set reminders. Use the
 existing recipient's notification loop to claim due tasks under a short lease,

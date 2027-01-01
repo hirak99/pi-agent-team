@@ -233,6 +233,8 @@ export interface TaskItem {
 	state: TaskState;
 	/** How often the assignee is reminded, such as `2h`. */
 	timer?: string;
+	/** A blocker was cancelled, so reminders continue while blocked. */
+	blockerCancelled?: true;
 	/** Open tasks this one waits for. */
 	blockedBy?: string[];
 	owner?: string;

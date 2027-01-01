@@ -16,6 +16,7 @@ The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Wat
 
 ## Unreleased
 
+- A task whose prerequisite was cancelled is reminded again, and the reminder names the cancelled task.
 - Team Console can show each task's reminder.
 - You can set the default task reminder for your machine with `defaultTimer` in `~/.pi/agent/pi-worklist/config.json`.
 - Blocked tasks no longer send reminders. The countdown restarts when they unblock.

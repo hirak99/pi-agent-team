@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import type { AgentFilter, ListOptions, Status, TaskSummary } from "./api.ts";
 import { person, type Owner } from "./identity.ts";
-import { timerDetail } from "./timers.ts";
+import { cancelledBlockers, timerDetail } from "./timers.ts";
 
 interface Item {
 	id: number;
@@ -116,7 +116,7 @@ export function consoleSummary(db: DatabaseSync, self: Owner) {
 		}));
 		const id = String(row.id);
 		const { timer, nextReminderAt } = timerDetail(db, row.id);
-		items.push({ id, subject: row.subject, state: row.status, ...(timer ? { timer } : {}), ...(waiting.length ? { blockedBy: waiting.map((item) => item.id) } : {}) });
+		items.push({ id, subject: row.subject, state: row.status, ...(timer ? { timer } : {}), ...(cancelledBlockers(db, row.id).length ? { blockerCancelled: true as const } : {}), ...(waiting.length ? { blockedBy: waiting.map((item) => item.id) } : {}) });
 		details.push({ id, createdAt: row.created_at, timer, ...(nextReminderAt ? { nextReminderAt } : {}),
 			...(row.description ? { description: row.description } : {}),
 			...(row.updated_at && Date.parse(row.updated_at) > Date.parse(row.created_at) ? { updatedAt: row.updated_at } : {}),

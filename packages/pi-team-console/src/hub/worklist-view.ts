@@ -57,6 +57,7 @@ export interface TaskListQuery {
 export interface TaskRow {
 	/** Open tasks with a reminder only. */
 	timer?: string;
+	blockerCancelled?: true;
 	id: number;
 	subject: string;
 	status: TaskStatus;
@@ -88,6 +89,7 @@ export interface TaskDetailResult {
 	/** Open tasks only; `null` means no reminder. */
 	timer?: string | null;
 	nextReminderAt?: string;
+	blockerCancelled?: true;
 	id: number;
 	subject: string;
 	status: TaskStatus;
@@ -230,9 +232,9 @@ export class WorklistView {
 			const reminder = reminders(db);
 			const tasks: TaskRow[] = page.map((row) => {
 				const assignee = this.label(String(row.assignee), visible, names);
-				const timer = (row.status === "pending" || row.status === "in_progress") ? reminder?.(Number(row.id)).timer : undefined;
+				const { timer, blockerCancelled } = (row.status === "pending" || row.status === "in_progress" ? reminder?.(Number(row.id)) : undefined) ?? {};
 				return { id: Number(row.id), subject: clip(row.subject, SUBJECT_MAX) || "(untitled task)", status: row.status as TaskStatus, blocked: Number(row.blocked) === 1,
-					...(timer ? { timer } : {}),
+					...(timer ? { timer, ...(blockerCancelled ? { blockerCancelled } : {}) } : {}),
 					...(assignee ? { assignee } : {}), ...(assignee && viewer.retired(String(row.assignee)) ? { assigneeRetired: true as const } : {}) };
 			});
 			const counts = zero();
@@ -373,10 +375,12 @@ export class WorklistView {
 function reminders(db: DatabaseSync) {
 	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'task_timers'").get()) return undefined;
 	const query = db.prepare("SELECT period, due FROM task_timers WHERE task = ?");
-	return (id: number): { timer: string | null; nextReminderAt?: string } => {
+	const cancelled = db.prepare("SELECT 1 FROM unresolved u JOIN tasks p ON p.id = u.prerequisite WHERE u.task = ? AND p.status = 'cancelled' LIMIT 1");
+	return (id: number): { timer: string | null; nextReminderAt?: string; blockerCancelled?: true } => {
 		const row = query.get(id) as Raw | undefined;
 		const timer = isTaskTimer(row?.period) ? row.period : null;
-		return { timer, ...(timer && row?.due != null ? { nextReminderAt: new Date(Number(row.due)).toISOString() } : {}) };
+		return { timer, ...(timer && row?.due != null ? { nextReminderAt: new Date(Number(row.due)).toISOString() } : {}),
+			...(timer && cancelled.get(id) ? { blockerCancelled: true as const } : {}) };
 	};
 }
 

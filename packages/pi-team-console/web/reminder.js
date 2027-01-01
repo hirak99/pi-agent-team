@@ -1,4 +1,4 @@
-// How a task's recurring reminder reads. Blocked tasks are not reminded.
+// How a task's recurring reminder reads. Blocked tasks are not reminded, unless a blocker was cancelled.
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 

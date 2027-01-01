@@ -43,6 +43,11 @@ test("a worklist summary passes on valid reminders and drops anything else", () 
 	assert.deepEqual(summary.details!.map((entry) => [entry.timer, entry.nextReminderAt]), [["2h", "2027-01-01T02:00:00.000Z"], [undefined, undefined], [null, undefined]]);
 });
 
+test("a worklist summary says when a blocker was cancelled", () => {
+	const row = (id: string, blockerCancelled: unknown) => ({ id, subject: "task", state: "pending", blockedBy: ["9"], blockerCancelled });
+	assert.deepEqual(summariseWorklist({ open: 2, items: [row("1", true), row("2", "yes")] })!.items.map((item) => item.blockerCancelled), [true, undefined]);
+});
+
 test("a worklist summary keeps the open total and blockers outside its capped rows, but never shows closed tasks", () => {
 	const summary = summariseWorklist({ open: 30, items: [
 		{ id: "343", subject: "already finished", state: "completed" },

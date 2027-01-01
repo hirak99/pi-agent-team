@@ -205,6 +205,9 @@ export class ChangeSet {
 				this.record(id, "unblocked", { prerequisite: prerequisite.id });
 				this.notices.ready(dependent);
 			} else if (prerequisite.status === "cancelled") {
+				// The notice goes out now; the first reminder follows a full interval later.
+				this.db.prepare("UPDATE task_timers SET due = ? + interval_ms, lease = NULL, lease_until = NULL WHERE task = ? AND due IS NOT NULL")
+					.run(Date.parse(this.now), id);
 				this.notices.prerequisite(dependent, prerequisite, true);
 			} else if (previous === "completed" && remaining.length === 1) {
 				this.record(id, "blocked", { unresolvedBlockers: remaining });

@@ -118,7 +118,7 @@ export function createTasksPage({ onShow = () => {}, onHide = () => {}, onAgent 
 
 	function rowFor(task) {
 		const state = stateOf(task);
-		const meta = [STATUS_LABELS[state], ownerText(task), reminderShort(task.timer, state === "blocked")].filter(Boolean).join(" · ");
+		const meta = [STATUS_LABELS[state], ownerText(task), reminderShort(task.timer, state === "blocked" && !task.blockerCancelled)].filter(Boolean).join(" · ");
 		return h("li", {}, h("a", { class: `tp-row st-${state}`, href: hashFor(task.id), "data-task": task.id, "aria-current": task.id === selected ? "page" : false },
 			h("span", { class: "tp-glyph", "aria-hidden": "true", text: STATUS_GLYPHS[state] }),
 			h("span", { class: "tp-line" }, h("span", { class: "tp-id", text: idText(task.id) }), " ", h("span", { class: "tp-subject", text: task.subject })),
@@ -221,7 +221,7 @@ export function createTasksPage({ onShow = () => {}, onHide = () => {}, onAgent 
 		fact("Created by", personNode(task.createdBy, task.createdByKey, task.createdByRetired));
 		fact("Created", when(task.createdAt));
 		fact("Started", when(task.startedAt));
-		fact("Reminder", reminderLong(task.timer, task.nextReminderAt, task.blocked));
+		fact("Reminder", reminderLong(task.timer, task.nextReminderAt, task.blocked && !task.blockerCancelled));
 		fact(task.status === "cancelled" ? "Cancelled" : "Closed", when(task.closedAt));
 		fact(task.status === "cancelled" ? "Cancelled by" : "Closed by", personNode(task.closedBy, task.closedByKey, task.closedByRetired));
 		const parts = [

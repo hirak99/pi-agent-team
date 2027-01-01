@@ -55,7 +55,9 @@ open tasks you created, including delegated ones, use
 Put an ETA or deadline in `description`. It tells people when to expect the work
 without scheduling a reminder. Use `timer` only for **recurring reminders** to
 the current assignee while a task is open. Blocked tasks get no reminders, and the
-countdown restarts when the last prerequisite clears.
+countdown restarts when the last prerequisite clears. A cancelled prerequisite
+never completes, so reminders continue and name it until you remove it or drop
+the task.
 
 Omit `timer` for the **default** on creation or to keep the current
 interval on update. Set it to a whole number of minutes, hours, days or weeks,

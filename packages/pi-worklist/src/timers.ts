@@ -54,12 +54,19 @@ export function timerDetail(db: DatabaseSync, task: number) {
 		...(row?.due != null ? { nextReminderAt: new Date(Number(row.due)).toISOString() } : {}) };
 }
 
+/** A cancelled prerequisite never completes, so someone has to act on the task. */
+export function cancelledBlockers(db: DatabaseSync, task: number): number[] {
+	return db.prepare(`SELECT u.prerequisite FROM unresolved u JOIN tasks p ON p.id = u.prerequisite
+		WHERE u.task = ? AND p.status = 'cancelled' ORDER BY u.prerequisite`).all(task).map(row => Number(row.prerequisite));
+}
+
 // Check the due index first, even on a large worklist. Do not wake a session
 // or acquire a write lock just because another agent has overdue work.
 const due = `SELECT r.task FROM task_timers r CROSS JOIN tasks t ON t.id = r.task
 	WHERE r.due <= ? AND (r.lease_until IS NULL OR r.lease_until <= ?)
 	AND t.assignee = ? AND t.status IN ('pending','in_progress')
-	AND NOT EXISTS (SELECT 1 FROM unresolved u WHERE u.task = r.task)`;
+	AND (NOT EXISTS (SELECT 1 FROM unresolved u WHERE u.task = r.task)
+		OR EXISTS (SELECT 1 FROM unresolved u JOIN tasks p ON p.id = u.prerequisite WHERE u.task = r.task AND p.status = 'cancelled'))`;
 
 export function hasReminders(db: DatabaseSync, owner: string, now: number) {
 	return !!db.prepare(`${due} LIMIT 1`).get(now, now, owner);
@@ -81,7 +88,9 @@ export function drainReminders(db: DatabaseSync, session: string, send: (id: str
 			FROM task_timers r JOIN tasks t ON t.id = r.task WHERE r.lease = ? ORDER BY r.due, t.id LIMIT 100`).all(lease);
 		const lines = rows.slice(0, 20).map(row => {
 			const title = [...String(row.subject)];
-			return `T#${row.id} — ${title.length > 160 ? title.slice(0, 160).join("") + "…" : row.subject} (next in ${row.period})`;
+			const dropped = cancelledBlockers(db, Number(row.id)).slice(0, 10).map(id => `T#${id}`);
+			const why = dropped.length ? `; blocker ${dropped.join(", ")} was cancelled: remove it or drop this task` : "";
+			return `T#${row.id} — ${title.length > 160 ? title.slice(0, 160).join("") + "…" : row.subject} (next in ${row.period}${why})`;
 		});
 		if (rows.length > 20) lines.push(`Also due: ${rows.slice(20).map(row => `T#${row.id}`).join(", ")}.`);
 		if (count > rows.length) lines.push(`And ${count - rows.length} more. Use TaskList to review your open work.`);

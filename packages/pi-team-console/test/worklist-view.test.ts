@@ -123,6 +123,12 @@ test("open tasks report their reminder; closed ones and older databases do not",
 		const open = await (await get(fx, arnab, "/3")).json();
 		assert.deepEqual([open.timer, open.nextReminderAt], ["2h", "2027-01-01T12:00:00.000Z"]);
 		assert.equal((await (await get(fx, arnab, "/2")).json()).timer, null);
+		assert.equal(open.blockerCancelled, undefined);
+		const cancel = openDatabase(worklistPath);
+		cancel.prepare("UPDATE tasks SET status = 'cancelled' WHERE id = 4").run();
+		cancel.close();
+		assert.equal((await (await get(fx, arnab, "/3")).json()).blockerCancelled, true);
+		assert.equal((await (await get(fx, arnab, "")).json()).tasks.find((task: { id: number }) => task.id === 3).blockerCancelled, true);
 		assert.equal("timer" in (await (await get(fx, arnab, "/1")).json()), false);
 		const old = openDatabase(worklistPath);
 		old.exec("DROP TRIGGER timer_transition; DROP TRIGGER timer_unblocked; DROP TABLE task_timers");
