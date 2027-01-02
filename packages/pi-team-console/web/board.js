@@ -1,8 +1,8 @@
 // Board panel (flags, highlights, bookmarks) and the agent view tabs.
-import { store, send, nameOf, agentLabel, selectedAgent, emit } from "./store.js";
+import { store, send, nameOf, agentLabel, selectedAgent, selectAgent, emit, on } from "./store.js";
 import { esc, dur, fmtTime, renderInline, renderMarkdown } from "./render.js";
 import { jumpTo, onFeedShown } from "./feed.js";
-import { boardAlert, boardMarks } from "./board-marks.js";
+import { alertChats, boardAlert, boardMarks } from "./board-marks.js";
 import { imagePath } from "./paths.js";
 
 // Cards re-render on every mark or state change; markdown and math are rendered once per text.
@@ -45,12 +45,33 @@ function card(m) {
 		`<div class="meta"><span>${when}</span><a data-jump="${esc(m.messageId)}">Jump to message</a>${button}</div></div>`;
 }
 
-function renderAlerts() {
+const chatsWith = (tab) => alertChats(store.agents, tab, store.selected, store.loaded ? marksFor(tab).length : undefined);
+
+let menuTab = null; // which header shortcut's chat list is open
+
+function closeAlertMenu() {
+	menuTab = null;
+	$("alert-menu").hidden = true;
+}
+
+export function renderAlerts() {
 	const alerts = $("board-alerts");
+	const menu = $("alert-menu");
 	let any = false;
 	for (const button of alerts.querySelectorAll("[data-board]")) {
-		const alert = boardAlert(store.marks, button.dataset.board, store.user?.id);
+		const tab = button.dataset.board;
+		const chats = chatsWith(tab);
+		const alert = boardAlert(chats, tab, store.selected);
 		button.hidden = !alert;
+		button.classList.toggle("elsewhere", Boolean(alert?.elsewhere));
+		if (menuTab === tab) {
+			if (!alert?.elsewhere) closeAlertMenu();
+			else {
+				const html = chats.map((chat) => `<button type="button" data-chat="${esc(chat.key)}"${chat.key === store.selected ? ' aria-current="true"' : ""}>` +
+					`<span>${esc(chat.name)}</span><span class="n">${chat.count}</span></button>`).join("");
+				if (menu.innerHTML !== html) menu.innerHTML = html;
+			}
+		}
 		if (!alert) continue;
 		any = true;
 		if (button.textContent !== alert.text) button.textContent = alert.text;
@@ -58,6 +79,17 @@ function renderAlerts() {
 		button.setAttribute("aria-label", alert.label);
 	}
 	alerts.hidden = !any;
+}
+
+function openBoard(tab, key = store.selected) {
+	closeAlertMenu();
+	store.boardTab = tab;
+	if (key !== store.selected) selectAgent(key);
+	// Wide layouts already show the Board alongside the chat.
+	if (!$("board").getClientRects().length) switchView("board");
+	renderBoard();
+	$("board").scrollTop = 0;
+	$("board").focus({ preventScroll: true });
 }
 
 export function renderBoard() {
@@ -109,15 +141,30 @@ export function initBoard() {
 	// Keep the header folded until click, even if the composer has focus.
 	alerts.addEventListener("mousedown", (e) => e.preventDefault());
 	alerts.addEventListener("click", (e) => {
+		e.stopPropagation(); // a tap here must not also unfold the phone header
+		const chat = e.target.closest("[data-chat]");
+		if (chat) return openBoard(menuTab, chat.dataset.chat);
 		const button = e.target.closest("[data-board]");
 		if (!button || button.hidden) return;
-		store.boardTab = button.dataset.board;
-		// Wide layouts already show the Board alongside the chat.
-		if (!$("board").getClientRects().length) switchView("board");
-		renderBoard();
-		$("board").scrollTop = 0;
-		$("board").focus({ preventScroll: true });
+		const tab = button.dataset.board;
+		if (!button.classList.contains("elsewhere")) return openBoard(tab);
+		const closing = menuTab === tab;
+		closeAlertMenu();
+		if (closing) return;
+		menuTab = tab;
+		renderAlerts();
+		$("alert-menu").hidden = false;
 	});
+	document.addEventListener("click", (e) => {
+		if (menuTab && !e.target.closest("#board-alerts")) closeAlertMenu();
+	});
+	document.addEventListener("keydown", (e) => {
+		if (!menuTab || e.key !== "Escape") return;
+		e.preventDefault();
+		e.stopPropagation();
+		closeAlertMenu();
+	}, true);
+	on("select", closeAlertMenu);
 	$("board").addEventListener("click", (e) => {
 		const tab = e.target.closest("[data-tab]");
 		if (tab) {

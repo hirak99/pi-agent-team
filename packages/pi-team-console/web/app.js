@@ -5,7 +5,7 @@ import { initSidebar, onSidebarRender, renderSidebar, revealSidebarSelection } f
 import { createViewSwitcher } from "./view-switcher.js";
 import { catchUp, initFeed, onFeedShown, onAroundWindow, onJumpFailed, onLiveMessage, onNewerPage, renderFeed, resetRead, showSearchHit, toolOutput } from "./feed.js";
 import { closeSearch, initSearch, receiveSearch } from "./chat-search.js";
-import { initBoard, renderBoard, renderTabs, switchView } from "./board.js";
+import { initBoard, renderAlerts, renderBoard, renderTabs, switchView } from "./board.js";
 import { checkComposerSends, composerConnection, composerUser, initComposer, receiveSendResult, renderComposer } from "./composer.js";
 import { askFailed, initAsks, receiveAsks, renderAsks, resetAsks } from "./asks.js";
 import { initViewport } from "./viewport.js";
@@ -291,6 +291,7 @@ function handle(m) {
 			renderTitle();
 			if (before !== agentLabel(selectedAgent()) || outputAccess !== selectedAgent()?.toolOutputs) renderFeed("keep");
 			renderTabs();
+			renderAlerts();
 			applyPendingAgent();
 			break;
 		}

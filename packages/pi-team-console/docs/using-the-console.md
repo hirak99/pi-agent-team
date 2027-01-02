@@ -243,7 +243,7 @@ Team tags, access rules, pins, and mutes are not changed by the editor.
     never anyone else's); the bookmarks themselves are on that agent's board, Mine tab.
   - Text tags such as `[Review Needed]` written in an ordinary message are
     just text; only the [agent tools](#agent-tools) create flags and highlights.
-- The chat header shows open reviews **⚑** and highlights **★** for you from this agent, even when the phone header folds. Tap a count to open that Board tab. A count disappears when nothing is waiting.
+- The chat header shows open reviews **⚑** and highlights **★** for you from **every chat**, even when the phone header folds. If they are all in the open chat, tapping a count opens that Board tab. Otherwise it lists the chats, and tapping one opens its Board. A count disappears when nothing is waiting.
 - **Board** per agent (only items for you or for everyone): All (open items), Flags, Highlights, Mine and Cleared.
   Cleared items (a flag marked Reviewed, a removed highlight or bookmark) stay
   on the Cleared tab for 24 hours and are then deleted; open items never expire.

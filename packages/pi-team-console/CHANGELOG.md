@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The `⚑` and `★` shortcuts at the top count open reviews and highlights in every chat, not only the open one.
 - The message box names the agent you are writing to, such as `Message Engineering Lead…`.
 - See task reminders: on the Tasks page, in an agent's task list and on task chips. The last two need the matching Pi Agent Team and a `/reload`.
 - On desktop, start typing or paste anywhere and it goes to the message box.
