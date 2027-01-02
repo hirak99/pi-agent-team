@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A session that starts with a large backlog gets only the newest 50 unread messages, after a note about the older ones. Needs the matching Pi Durable Inbox.
+
 ## 0.3.0 - 2026-12-31
 
 - After updating, run `/reload` in each idle Pi session.

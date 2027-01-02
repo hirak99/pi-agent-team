@@ -16,6 +16,7 @@ The core package (`@hirak99/pi-agent-team`) includes Agentic Team, Worklist, Wat
 
 ## Unreleased
 
+- An agent that starts with a large backlog gets only the newest 50 team messages and 50 task updates, with a note about the older ones and a warning if they have waited a while.
 - Agents are told to assign a task with a timer, instead of sending a message, when they need something back, and to use `blockedBy` to hear when someone else's task is done.
 - A task whose prerequisite was cancelled is reminded again, and the reminder names the cancelled task.
 - Team Console can show each task's reminder.

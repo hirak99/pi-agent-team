@@ -119,6 +119,10 @@ include the previous status and the existing description if it wasn't in the
 call. The text sent to the model is still just the receipt. Changing another
 agent's assignment or prerequisites doesn't copy their brief into your session.
 
+A session that starts with more than 50 waiting updates gets the newest 50,
+after a note naming the tasks behind the older ones. The note also says when
+updates have waited more than an hour.
+
 Assignments, outcomes and dependency changes can notify an agent and wake an
 idle session. An assignment notice includes the task's description when it is
 at most 4,000 characters; a longer one is named with its length and a pointer

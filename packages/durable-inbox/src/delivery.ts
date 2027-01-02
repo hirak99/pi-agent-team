@@ -21,6 +21,12 @@ export interface SenderIdentity {
  * models and prompt formats.
  */
 export interface DeliveryHooks<Sender extends SenderIdentity = SenderIdentity> {
+	/** Caps what is delivered from the unread messages found at start. */
+	backlog?: {
+		limit: number;
+		/** Called before the newest `limit` are delivered. The `skipped` older ones stay unread. */
+		announce(found: { skipped: number; oldest: string }): void | Promise<void>;
+	};
 	resolveSender(message: Message): Promise<Sender>;
 	formatInline(sender: Sender, message: Message): string;
 	formatReference(sender: Sender, message: Message): string;
@@ -69,7 +75,7 @@ export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {
 			else if (filename.endsWith(".md.read.json")) this.enqueue(basename(filename, ".md.read.json"), generation);
 		});
 		this.watcher.on("error", (error) => this.onError(error));
-		await this.scan(generation);
+		await this.scan(generation, true);
 	}
 
 	async stop(options: { preserveDelivered?: boolean } = {}): Promise<void> {
@@ -99,13 +105,21 @@ export class InboxDelivery<Sender extends SenderIdentity = SenderIdentity> {
 		});
 	}
 
-	private async scan(generation: number): Promise<void> {
+	private async scan(generation: number, starting = false): Promise<void> {
 		const recipient = this.recipient;
 		if (!recipient || generation !== this.generation) return;
-		const messages = await this.store.readInbox(recipient, { limit: 200, onIssue: this.onError });
-		for (const message of messages) {
-			if (message.read_at === null) this.enqueue(message.metadata.id, generation);
+		const backlog = starting ? this.hooks.backlog : undefined;
+		const messages = await this.store.readInbox(recipient, { limit: backlog ? Infinity : 200, onIssue: this.onError });
+		let unread = messages.filter((message) => message.read_at === null && !this.delivered.has(message.metadata.id));
+		if (backlog && unread.length) {
+			const oldest = unread[0]!.metadata.created_at;
+			const skipped = unread.slice(0, -backlog.limit);
+			for (const message of skipped) this.delivered.add(message.metadata.id);
+			unread = unread.slice(skipped.length);
+			this.queue = this.queue.then(() => generation === this.generation ? backlog.announce({ skipped: skipped.length, oldest }) : undefined)
+				.catch((error: Error) => this.onError(error));
 		}
+		for (const message of unread) this.enqueue(message.metadata.id, generation);
 	}
 
 	private async deliver(messageId: string, generation: number): Promise<void> {

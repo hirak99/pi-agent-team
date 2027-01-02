@@ -214,6 +214,7 @@ export default function teamExtension(pi: ExtensionAPI) {
 				});
 			},
 			(error) => reportInboxError(ctx, error.message),
+			(note) => notify({ customType: TEAM_NOTIFICATION_TYPE, content: note, details: { senderName: "Inbox backlog" } }),
 		);
 		// Registration already succeeded. A directory, watch or scan failure
 		// is a delivery problem, not an identity failure for Worklist.

@@ -178,7 +178,8 @@ function normalizeReadOptions(options: ReadMessageOptions): {
 		if (Number.isNaN(since)) throw new Error("since must be an ISO timestamp");
 	}
 	const limit = options.limit ?? 50;
-	if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+	// Infinity lets delivery count a whole backlog; callers' own limits stay bounded.
+	if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1 || limit > 200)) {
 		throw new Error("limit must be an integer from 1 to 200");
 	}
 	return { since, limit };

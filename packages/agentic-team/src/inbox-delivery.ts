@@ -56,6 +56,19 @@ function teamHooks(store: TeamStore) {
 	};
 }
 
+/** An agent that starts with more unread messages gets only the newest, so they don't fill its context. */
+export const BACKLOG_LIMIT = 50;
+const STALE_AFTER_MS = 60 * 60_000;
+
+export function backlogNote({ skipped, oldest }: { skipped: number; oldest: string }, now = Date.now()): string | undefined {
+	const lines: string[] = [];
+	if (skipped) lines.push(`${skipped} older unread team message${skipped === 1 ? " is" : "s are"} not shown. To read ${skipped === 1 ? "it" : "them"}, use team_read_messages with a higher limit (up to 200).`);
+	if (now - Date.parse(oldest) > STALE_AFTER_MS) {
+		lines.push(`Some team messages have waited since ${oldest.slice(0, 16).replace("T", " ")} UTC. Check they're still current before acting on them.`);
+	}
+	return lines.join("\n") || undefined;
+}
+
 /**
  * Team-flavored durable inbox delivery: resolves sender names (including
  * archived agents) and optional Console aliases for team-style prompts.
@@ -63,7 +76,13 @@ function teamHooks(store: TeamStore) {
  * consumers; this class only supplies the team identity and formatting.
  */
 export class InboxDelivery extends CoreInboxDelivery<TeamSender> {
-	constructor(store: TeamStore, sendPrompt: NativeMessageSender, onError?: (error: Error) => void) {
-		super(store, teamHooks(store), sendPrompt, onError);
+	constructor(store: TeamStore, sendPrompt: NativeMessageSender, onError?: (error: Error) => void, onBacklog?: (note: string) => void) {
+		super(store, {
+			...teamHooks(store),
+			...(onBacklog ? { backlog: { limit: BACKLOG_LIMIT, announce: (found) => {
+				const note = backlogNote(found);
+				if (note) onBacklog(note);
+			} } } : {}),
+		}, sendPrompt, onError);
 	}
 }

@@ -255,7 +255,9 @@ in-process inbox watcher uses a visible custom `pi.sendMessage()` notification
 with a `[team]` renderer; it never enters Pi's user-input path or modifies the
 interactive editor. If the agent is busy, the notification steers the active
 turn immediately. If the agent is idle, Pi starts a new turn. Unread
-messages are also delivered when a registered session starts.
+messages are also delivered when a registered session starts: only the newest 50,
+after a note saying how many older ones stay unread. The note also says when
+they have waited more than an hour, so check they're still current.
 
 Delivery defaults to `inline`, so the native message includes the sender UUID,
 message UUID, and complete body:

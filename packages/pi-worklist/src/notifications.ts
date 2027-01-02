@@ -89,6 +89,24 @@ export function hasNotices(db: DatabaseSync, recipient: string): boolean {
 		(lease_until IS NULL OR lease_until <= ?) LIMIT 1`).get(recipient, Date.now());
 }
 
+/** A session that starts with more waiting gets only the newest, so they don't fill its context. */
+export const BACKLOG_LIMIT = 50;
+const STALE_AFTER_MS = 60 * 60_000;
+
+/** What to say ahead of a backlog. Task state stays readable, so older updates are only named. */
+function backlogNote(older: string[], oldest: string, now: number): string | undefined {
+	const lines: string[] = [];
+	if (older.length) {
+		const tasks = [...new Set(older.flatMap((body) => /T#\d+/.exec(body)?.[0] ?? []))];
+		const more = tasks.length > BACKLOG_LIMIT ? ` and ${tasks.length - BACKLOG_LIMIT} more` : "";
+		lines.push(`${older.length} older task update${older.length === 1 ? " is" : "s are"} not shown, about ${tasks.slice(0, BACKLOG_LIMIT).join(", ")}${more}. Check with TaskGet or TaskList.`);
+	}
+	if (now - Date.parse(oldest) > STALE_AFTER_MS) {
+		lines.push(`Some task updates have waited since ${oldest.slice(0, 16).replace("T", " ")} UTC. Check they're still current before acting on them.`);
+	}
+	return lines.join("\n") || undefined;
+}
+
 /** SQLite is the durable inbox for task events, independent of the team message/reply namespace.
  * Claim before native dispatch, acknowledge after acceptance. A crash between dispatch and ack
  * can redeliver a notice, never a task mutation. An abandoned lease expires on the next drain.
@@ -98,15 +116,22 @@ export function drainNotices(db: DatabaseSync, session: string, send: (id: numbe
 	const lease = randomUUID();
 	const claimed = transaction(db, () => {
 		const owner = currentOwner(db, session);
-		return db.prepare(`UPDATE notices SET lease = ?, lease_until = ? WHERE id IN (
-			SELECT id FROM notices WHERE recipient = ? AND delivered_at IS NULL AND (lease_until IS NULL OR lease_until <= ?)
-			ORDER BY id LIMIT 20) RETURNING id, body`).all(lease, now + 30_000, owner.key, now);
+		return db.prepare(`UPDATE notices SET lease = ?, lease_until = ?
+			WHERE recipient = ? AND delivered_at IS NULL AND (lease_until IS NULL OR lease_until <= ?)
+			RETURNING id, body, created_at`).all(lease, now + 30_000, owner.key, now);
 	});
+	const delivered = (through: number, from = through) => db.prepare(`UPDATE notices SET delivered_at = ?, lease = NULL, lease_until = NULL
+		WHERE id BETWEEN ? AND ? AND lease = ?`).run(new Date().toISOString(), from, through, lease);
 	try {
-		for (const row of claimed.sort((a, b) => Number(a.id) - Number(b.id))) {
+		const rows = claimed.sort((a, b) => Number(a.id) - Number(b.id));
+		if (!rows.length) return;
+		const older = rows.slice(0, -BACKLOG_LIMIT);
+		const note = backlogNote(older.map((row) => String(row.body)), String(rows[0]!.created_at), now);
+		if (note) send(Number(rows[0]!.id), note);
+		if (older.length) delivered(Number(older.at(-1)!.id), Number(older[0]!.id));
+		for (const row of rows.slice(older.length)) {
 			send(Number(row.id), String(row.body));
-			db.prepare("UPDATE notices SET delivered_at = ?, lease = NULL, lease_until = NULL WHERE id = ? AND lease = ?")
-				.run(new Date().toISOString(), Number(row.id), lease);
+			delivered(Number(row.id));
 		}
 	} catch (error) {
 		db.prepare("UPDATE notices SET lease = NULL, lease_until = NULL WHERE lease = ?").run(lease);

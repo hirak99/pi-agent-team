@@ -134,6 +134,26 @@ test("a cancelled prerequisite resumes reminders, a full interval later, and is 
 	assert.equal(a.summary().items.find(item => item.id === String(task.id))?.blockerCancelled, undefined);
 });
 
+test("a task-update backlog delivers the newest, names the older ones and warns that they waited", async t => {
+	const { session, register } = fixture(t);
+	const a = register("private-lead", "Lead"), b = register("private-worker", "Worker");
+	const lead = session(a.sessionId, true), worker = session(b.sessionId, true);
+	t.mock.timers.enable({ apis: ["Date"], now: clock });
+	await worker.list();
+	for (let i = 1; i <= 53; i++) await lead.create({ subject: `Job ${i}`, assignee: b.agentId });
+	t.mock.timers.tick(2 * 60 * minute);
+	const bodies = await notices(worker);
+	assert.equal(bodies.length, 51);
+	assert.match(bodies[0]!, /^3 older task updates are not shown, about T#1, T#2, T#3\. Check with TaskGet or TaskList\.\nSome task updates have waited since 2026-01-01 12:00 UTC\./);
+	assert.match(bodies[1]!, /T#4 — Job 4/);
+	assert.match(bodies.at(-1)!, /T#53 — Job 53/);
+	assert.deepEqual(await notices(worker), []);
+	await lead.create({ subject: "Fresh", assignee: b.agentId });
+	const [fresh, ...rest] = await notices(worker);
+	assert.match(fresh!, /assigned you T#54 — Fresh/);
+	assert.deepEqual(rest, []);
+});
+
 test("the saved snapshot records only the reminder that call set", async t => {
 	const { session } = fixture(t);
 	const a = session("solo");

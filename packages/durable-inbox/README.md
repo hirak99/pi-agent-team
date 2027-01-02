@@ -24,7 +24,9 @@ provides:
   IDs, `snapshotDelivered()` exports them, and `start(recipient, snapshot)`
   suppresses duplicate backlog notifications. Queued-but-unsent IDs remain
   eligible for the replacement runtime's scan. Ordinary stop/start and cold
-  startup retain the existing unread-backlog behavior.
+  startup retain the existing unread-backlog behavior. A consumer can cap that
+  backlog with the `backlog` hook: only the newest are delivered, and the older
+  ones stay unread.
 - `createNativeNotifier`: called once while an extension loads, returns a
   function that sends a visible custom Pi message with a package-specific
   renderer. Pi steers an active run and starts a new run when idle. Neither path
